@@ -4,6 +4,10 @@
 
 - Preserved the local Rom Processor v1.3 baseline, including its original icon and INI. The legacy application behavior and displayed version remain preserved.
 
+## RomPrepper 2.0.0
+
+- Prepared the Arch package, generic Linux archive, and checksum-verifying quick installer. Debian-family installation is deferred pending dependency security and native verification.
+
 ## RomPrepper 2.0.0-rc.1 — release candidate
 
 - Added local Arch, Debian and generic Linux package builders and a checksum-verifying installer.

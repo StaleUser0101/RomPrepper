@@ -133,8 +133,54 @@ except (OSError, ValueError, tarfile.TarError) as error:
 PY
 }
 
+check_generic_runtime() {
+    python3 -I - <<'PYTHON'
+import ctypes
+import re
+import shutil
+import subprocess
+import sys
+
+def version_at_least(value, minimum):
+    return re.fullmatch(r"[0-9]+(?:\.[0-9]+)+", value) and tuple(
+        map(int, value.split("."))
+    ) >= minimum
+
+try:
+    from PySide6 import QtWidgets, __version__
+    from PySide6.QtCore import qVersion
+except ImportError:
+    sys.exit("RomPrepper: Install a supported Python 3.11+ and patched PySide6/Qt runtime first.")
+
+if sys.version_info < (3, 11) or not all(
+    version_at_least(value, (6, 12, 1)) and value.startswith("6.")
+    for value in (__version__, qVersion())
+):
+    sys.exit("RomPrepper: Generic installation requires Python 3.11+ and PySide6/Qt 6.12.1 or newer within Qt 6.")
+
+try:
+    archive = ctypes.CDLL("libarchive.so.13")
+except OSError:
+    archive = None
+if archive is not None and archive.archive_version_number() < 3008011:
+    sys.exit("RomPrepper: Update libarchive to 3.8.11 or newer before installing.")
+
+for name in ("7zz", "7z", "7za"):
+    executable = shutil.which(name)
+    if executable is None:
+        continue
+    try:
+        banner = subprocess.check_output([executable, "i"], timeout=2, text=True, errors="replace")
+    except (OSError, subprocess.SubprocessError):
+        sys.exit(f"RomPrepper: Could not verify the version of {name}.")
+    match = re.search(r"(?im)^\s*7-Zip(?:\s+\([^)]*\))?\s+(\d+(?:\.\d+)+)", banner)
+    if match is None or not version_at_least(match[1], (26, 6)):
+        sys.exit(f"RomPrepper: Update {name} to 7-Zip 26.06 or newer before installing.")
+PYTHON
+}
+
 main() {
-    local version=2.0.0-rc.1
+    local version=2.0.0
     local method=auto check=0 source= native_version asset digest id="" like=""
     [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || fail 'Requires Linux x86-64.'
     [[ $(id -u) != 0 ]] || fail 'Run as the regular desktop user.'
@@ -154,27 +200,33 @@ main() {
         shift
     done
     [[ -n $source ]] || fail 'Provide a release directory or HTTPS base URL.'
-    if [[ $method == auto ]]; then
-        read -r id like < <(python3 -I - <<'PY'
+    read -r id like < <(python3 -I - <<'PYTHON'
 from pathlib import Path
 import shlex
-data={}
+
+data = {}
 for line in Path("/etc/os-release").read_text().splitlines():
-    key, sep, raw=line.partition("=")
-    if sep and key in {"ID","ID_LIKE"}:
-        data[key]=" ".join(shlex.split(raw))
-print(data.get("ID","linux"),data.get("ID_LIKE",""))
-PY
-)
+    key, sep, raw = line.partition("=")
+    if sep and key in {"ID", "ID_LIKE"}:
+        data[key] = " ".join(shlex.split(raw))
+print(data["ID"], data.get("ID_LIKE", ""))
+PYTHON
+) || fail 'Could not identify the distribution.'
+    [[ -n $id ]] || fail 'Could not identify the distribution.'
+    case " $id $like " in
+        *" debian "*|*" ubuntu "*|*" linuxmint "*)
+            if ((!check)); then
+                fail 'Installation on Debian-family systems is deferred pending dependency security verification.'
+            fi ;;
+    esac
+    if [[ $method == auto ]]; then
         case " $id $like " in
             *" arch "*) method=arch ;;
-            *" debian "*|*" ubuntu "*) method=debian ;;
             *) method=generic ;;
         esac
     fi
     case $method in
         arch) native_version=${version/-rc./rc}-1; asset="romprepper-$native_version-any.pkg.tar.zst" ;;
-        debian) native_version=${version/-rc./~rc}-1; asset="romprepper_${native_version}_all.deb" ;;
         generic) asset="romprepper-$version-linux-x86_64.tar.gz" ;;
     esac
     scratch=$(mktemp -d)
@@ -212,16 +264,8 @@ PY
                 else
                     sudo pacman -U -- "$scratch/$asset"
                 fi ;;
-            debian)
-                installed=$(dpkg-query -W -f='${Status} ${Version}' romprepper 2>/dev/null || :)
-                if [[ $installed == "install ok installed $native_version" ]]; then
-                    echo "RomPrepper $version is already installed."
-                else
-                    sudo apt install -- "$scratch/$asset"
-                fi ;;
             generic)
-                python3 -c 'import sys; from PySide6 import QtWidgets; assert sys.version_info >= (3,11)' ||
-                    fail 'Install a supported Python 3.11+ and patched PySide6/Qt runtime first.'
+                check_generic_runtime
                 generic install "$version" "$scratch/$asset" ;;
         esac
     fi

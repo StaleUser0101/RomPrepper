@@ -4,9 +4,9 @@
 
 **Prepare. Convert. Organize.**
 
-Current release candidate: 2.0.0-rc.1. Stable 2.0.0 requires separate approval.
+The initial release provides an Arch package and a generic Linux archive for x86-64. See the [build and installation guide](BUILD.md).
 
-RomPrepper is a Linux desktop utility under development for preparing local ROM collections and multidisc games. **2.0.0-rc.1** provides the application interface, preferences, dependency checks, shared processing infrastructure, and game system management. Extract Files, Game Transfer, and Game List Creator are available. M4 was accepted on December 3, 2026. M5 was accepted on December 4, 2026, including Convert to CHD, Convert to ISO with split-BIN support, and checkbox-only source deletion in eligible workflows. M6 passed coordinator review and all 14 user acceptance checks on December 5, 2026, completing acceptance of all six processing tools. M7.1 removes operation History under the approved scope revision. Refinement and the remaining release gates are still open.
+RomPrepper 2.0.0 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
 
 ## Run from the project directory
 
@@ -49,7 +49,7 @@ Run the opt-in native checks with `PYTHONPATH=src python -m unittest discover -s
 
 ## Convert to ISO
 
-1. Install the distribution's bchunk package if needed. On Arch or Omarchy use `sudo pacman -S bchunk`. On Debian use `sudo apt install bchunk`. Recheck **Settings → Dependencies**. The ISO workspace checks the version and BIN/CUE and WAV usage even when selecting a custom executable. [Arch package](https://archlinux.org/packages/extra/x86_64/bchunk/) · [Debian package](https://packages.debian.org/trixie/bchunk/)
+1. Install the distribution's bchunk package if needed. On Arch or Omarchy use `sudo pacman -S bchunk`. Recheck **Settings → Dependencies**. The ISO workspace checks the version and BIN/CUE and WAV usage even when selecting a custom executable. [Arch package](https://archlinux.org/packages/extra/x86_64/bchunk/)
 2. Choose a source folder or individual CUE, and an alongside-source or custom destination. An individual image takes precedence. If a source folder is specified, it bounds the image and its track paths. Use **Preview Files** to review track count, planned files, audio mode, working space and protection before converting.
 3. Leave **Verify converted images** enabled. Choose **Convert Files** and review the results. An existing output protects the disc by default. Protected replacement requires confirmation for every affected path and keeps displaced bytes in recovery. Multi-track publication commits each file separately. A race, cancellation or failure can leave earlier verified tracks published and all originals in place.
 
@@ -177,7 +177,7 @@ Extraction preserves folder structure by default and excludes only TXT members o
 
 ZIP extraction uses Python's standard-library `zipfile` and the decompression methods available in that Python build. The 7z worker loads `libarchive.so.13` with `ctypes.CDLL` during 7z inspection and extraction. Its load, symbol resolution, format registration, and archive open establish availability for that operation. Failure affects the 7z preview or extraction. Startup, ZIP extraction and copy-only plans do not load libarchive for archive work. Settings checks the same runtime library in a bounded archive worker and reports missing or incompatible readers separately from unknown versions. The checker uses `archive_version_string()` where available.
 
-A package offering 7z extraction needs the runtime library from [Arch's libarchive](https://archlinux.org/packages/core/x86_64/libarchive/), [Debian 13's libarchive13t64](https://packages.debian.org/trixie/libarchive13t64), [Ubuntu 24.04's libarchive13t64](https://ubuntu.com/security/notices/USN-8581-1), or [Debian 12's libarchive13](https://packages.debian.org/bookworm/libarchive13). Python's standard library follows the Python license terms. Libarchive primarily uses the two-clause BSD license with file-specific terms. 7-Zip primarily uses LGPL terms with BSD and unRAR terms for some components. The project bundles neither binary. [Python licensing](https://docs.python.org/3/license.html) · [Libarchive licensing](https://github.com/libarchive/libarchive/blob/master/COPYING) · [7-Zip licensing](https://www.7-zip.org/license.txt)
+7z extraction uses an external libarchive providing `libarchive.so.13`. Python's standard library follows the Python license terms. Libarchive primarily uses the two-clause BSD license with file-specific terms. 7-Zip primarily uses LGPL terms with BSD and unRAR terms for some components. The project bundles neither binary. [Python licensing](https://docs.python.org/3/license.html) · [Libarchive licensing](https://github.com/libarchive/libarchive/blob/master/COPYING) · [7-Zip licensing](https://www.7-zip.org/license.txt)
 
 Settings labels 7-Zip as an optional ZIP and 7z integrity checker. When a capable executable is available, it runs a supplemental, read-only integrity test against the open source descriptor before staging. It is optional even during extraction and cannot substitute for libarchive. The Arch package is `7zip`, or the standalone executable can be selected in Dependencies. `bsdtar` is used to create test fixtures and is not used for production extraction.
 
@@ -226,11 +226,9 @@ Select the playlist inside the folder in ES-DE or load it with a core that suppo
 
 Open **Settings → Dependencies** to check 7-Zip, chdman, and bchunk. Use an absolute executable path or Browse to override PATH discovery. Recheck tests the displayed paths. Use **Save settings** to keep the overrides, or **Restore automatic detection** to clear them. Choose only executables you trust because a version/capability probe launches the selected program.
 
-The package names are `7zip`, `mame-tools`, and `bchunk`. Use your distribution’s package manager. On Ubuntu 24.04 these packages are in Universe. RomPrepper never installs or elevates to install them.
+The package names are `7zip`, `mame-tools`, and `bchunk`. Use your distribution’s package manager. RomPrepper never installs or elevates to install them.
 
 - Arch packages, also relevant on Omarchy and CachyOS with the Arch repositories enabled. [7zip](https://archlinux.org/packages/extra/x86_64/7zip/), [mame-tools](https://archlinux.org/packages/extra/x86_64/mame-tools/), [bchunk](https://archlinux.org/packages/extra/x86_64/bchunk/).
-- Debian 13. [7zip](https://packages.debian.org/trixie/7zip), [mame-tools](https://packages.debian.org/stable/utils/mame-tools), [bchunk](https://packages.debian.org/trixie/bchunk).
-- Ubuntu 24.04. [7zip](https://packages.ubuntu.com/search?keywords=7zip), [mame-tools](https://packages.ubuntu.com/mame-tools), [bchunk](https://packages.ubuntu.com/bchunk).
 
 Local diagnostics go to `romprepper.log` under the diagnostic state path, with two rotated backups. Debug logging is disabled by default.
 

@@ -75,8 +75,7 @@ class DependenciesPage(QWidget):
         layout.addWidget(automatic)
         layout.addWidget(label("Use Save settings to keep executable overrides.", "muted", wrap=True))
         layout.addWidget(label(
-            "For 7z decoding: libarchive on Arch, Omarchy and CachyOS. "
-            "Use libarchive13t64 on Debian 13 or Ubuntu 24.04, and libarchive13 on Debian 12.",
+            "For 7z decoding, install a current libarchive providing libarchive.so.13.",
             "muted", wrap=True,
         ))
         layout.addStretch()
