@@ -4,9 +4,9 @@
 
 **Prepare. Convert. Organize.**
 
-Current development version: 2.0.0-alpha.1. Planned milestones are 2.0.0-rc.1 and 2.0.0.
+Current release candidate: 2.0.0-rc.1. Stable 2.0.0 requires separate approval.
 
-RomPrepper is a Linux desktop utility under development for preparing local ROM collections and multidisc games. **2.0.0-alpha.1** provides the application interface, preferences, dependency checks, shared processing infrastructure, and game system management. Extract Files, Game Transfer, and Game List Creator are available. M4 was accepted on December 3, 2026. M5 was accepted on December 4, 2026, including Convert to CHD, Convert to ISO with split-BIN support, and checkbox-only source deletion in eligible workflows. M6 passed coordinator review and all 14 user acceptance checks on December 5, 2026, completing acceptance of all six processing tools. M7.1 removes operation History under the approved scope revision. Refinement and the remaining release gates are still open.
+RomPrepper is a Linux desktop utility under development for preparing local ROM collections and multidisc games. **2.0.0-rc.1** provides the application interface, preferences, dependency checks, shared processing infrastructure, and game system management. Extract Files, Game Transfer, and Game List Creator are available. M4 was accepted on December 3, 2026. M5 was accepted on December 4, 2026, including Convert to CHD, Convert to ISO with split-BIN support, and checkbox-only source deletion in eligible workflows. M6 passed coordinator review and all 14 user acceptance checks on December 5, 2026, completing acceptance of all six processing tools. M7.1 removes operation History under the approved scope revision. Refinement and the remaining release gates are still open.
 
 ## Run from the project directory
 
@@ -20,7 +20,7 @@ PYTHONPATH=src python -m unittest discover -s tests -v
 
 The Settings navigation regression checks row geometry across selection, hover, keyboard focus, window widths, themes, and font sizes.
 
-The installed `romprepper` command and native packages will be verified during packaging.
+See the [build and installation guide](BUILD.md) for local candidate artifacts and target requirements.
 
 ## Convert to CHD
 

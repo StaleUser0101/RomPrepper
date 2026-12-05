@@ -4,6 +4,10 @@
 
 - Preserved the local Rom Processor v1.3 baseline, including its original icon and INI. The legacy application behavior and displayed version remain preserved.
 
+## RomPrepper 2.0.0-rc.1 — release candidate
+
+- Added local Arch, Debian and generic Linux package builders and a checksum-verifying installer.
+
 ## RomPrepper 2.0.0-alpha.1 — development
 
 - M9 leaves configurable path fields blank on fresh configuration and reset. Game List Creator uses the internal XDG list directory when its output field is blank. The audit generalized public-facing examples and limited proposed packaging inputs. Publication remains gated on privacy, rights, dependencies, and distribution verification.

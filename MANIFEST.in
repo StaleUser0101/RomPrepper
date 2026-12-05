@@ -4,3 +4,4 @@ include pyproject.toml MANIFEST.in README.md CHANGELOG.md LICENSE DEPENDENCIES.m
 include assets/hero-banner.png assets/social-preview.png
 recursive-include src/romprepper *.py rp.png default-systems.json
 global-exclude *.local.py
+include BUILD.md install.sh packaging/build.sh packaging/stage.sh packaging/romprepper packaging/romprepper.desktop

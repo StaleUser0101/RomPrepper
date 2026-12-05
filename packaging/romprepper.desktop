@@ -1,0 +1,8 @@
+[Desktop Entry]
+Type=Application
+Name=RomPrepper
+Comment=Prepare, convert, and organize local ROM collections
+Exec=romprepper
+Icon=romprepper
+Terminal=false
+Categories=Utility;Game;
