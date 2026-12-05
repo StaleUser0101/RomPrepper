@@ -12,6 +12,9 @@ mkdir -p "$tmp/payload/usr" "$tmp/deb"
 bash packaging/stage.sh "$tmp/payload/usr"
 version=$(sed 's/^RomPrepper //' "$tmp/payload/usr/share/doc/romprepper/VERSION")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+-rc\.[0-9]+$ ]]
+grep -Fxq "    local version=$version" install.sh || {
+    echo 'Installer and application versions differ.' >&2; exit 1;
+}
 archversion=${version/-rc./rc}
 debversion=${version/-rc./~rc}
 bytes=$(du -sb "$tmp/payload/usr" | cut -f1)
@@ -50,7 +53,8 @@ size = $bytes
 arch = any
 license = MIT
 depend = python>=3.11
-depend = pyside6>=6.8
+depend = pyside6>=6.12.1
+depend = qt6-base>=6.12.1
 depend = hicolor-icon-theme
 optdepend = libarchive: 7z extraction
 optdepend = 7zip: supplemental archive verification

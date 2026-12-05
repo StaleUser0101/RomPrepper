@@ -5,4 +5,4 @@ Comment=Prepare, convert, and organize local ROM collections
 Exec=romprepper
 Icon=romprepper
 Terminal=false
-Categories=Utility;Game;
+Categories=Utility;

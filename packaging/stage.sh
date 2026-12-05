@@ -7,8 +7,12 @@ prefix=${1:?Provide an absolute staging prefix}
 }
 install -d "$prefix/bin" "$prefix/lib/romprepper/romprepper" "$prefix/share/doc/romprepper"
 while IFS= read -r -d '' path; do
-    install -Dm644 "$path" "$prefix/lib/romprepper/${path#src/}"
-done < <(find src/romprepper -type f \( -name '*.py' -o -name rp.png -o -name default-systems.json \) -print0)
+    case $path in
+        *.py|src/romprepper/rp.png|src/romprepper/default-systems.json)
+            [[ -f $path && ! -L $path ]]
+            install -Dm644 "$path" "$prefix/lib/romprepper/${path#src/}" ;;
+    esac
+done < <(git ls-files -z -- src/romprepper)
 install -Dm755 packaging/romprepper "$prefix/bin/romprepper"
 install -Dm644 packaging/romprepper.desktop "$prefix/share/applications/romprepper.desktop"
 install -Dm644 LICENSE "$prefix/share/licenses/romprepper/LICENSE"
