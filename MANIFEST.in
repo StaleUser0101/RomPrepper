@@ -1,0 +1,6 @@
+# Keep source distributions limited to runtime inputs and public documentation.
+global-exclude *
+include pyproject.toml MANIFEST.in README.md CHANGELOG.md LICENSE DEPENDENCIES.md
+include assets/hero-banner.png assets/social-preview.png
+recursive-include src/romprepper *.py rp.png default-systems.json
+global-exclude *.local.py

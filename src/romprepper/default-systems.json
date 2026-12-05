@@ -1,0 +1,247 @@
+{
+  "schema_version": 1,
+  "systems": [
+    {
+      "id": "1c40ab9c-e547-5984-88b4-bab67a56b255",
+      "name": "FBNeo - Arcade Games",
+      "destination": "fbneo",
+      "extensions": [
+        ".zip",
+        ".7z"
+      ],
+      "method": "keep_intact"
+    },
+    {
+      "id": "cc8f7a2a-8874-52cd-8116-90aa69123608",
+      "name": "MAME",
+      "destination": "mame",
+      "extensions": [
+        ".zip"
+      ],
+      "method": "keep_intact"
+    },
+    {
+      "id": "eccff721-db64-5a18-a9a9-6a0aacd1d4e9",
+      "name": "Nintendo -3DS",
+      "destination": "3ds",
+      "extensions": [
+        ".cci"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "dd6b62c3-210c-5f8d-9646-26988d44841e",
+      "name": "Nintendo - DS",
+      "destination": "ds",
+      "extensions": [
+        ".nds"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "a15c0b82-c472-5688-84ed-e853decad718",
+      "name": "Nintendo - Game Boy",
+      "destination": "gb",
+      "extensions": [
+        ".gb"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "3d015b8c-8295-5d05-95d5-64042061db46",
+      "name": "Nintendo - Game Boy Advance",
+      "destination": "gba",
+      "extensions": [
+        ".gba"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "35692c7c-703c-54d7-b125-3c10f7f5bdbf",
+      "name": "Nintendo - Game Boy Color",
+      "destination": "gbc",
+      "extensions": [
+        ".gbc"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "fd8e1d82-d302-5aab-b6cd-f6b45d0c51a6",
+      "name": "Nintendo - GameCube",
+      "destination": "gc",
+      "extensions": [
+        ".rvz"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "5d6f4b1e-ae22-531f-a3c8-9e7501a7774b",
+      "name": "Nintendo - Nintendo 64",
+      "destination": "n64",
+      "extensions": [
+        ".z64"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "33204ce8-207e-5e6b-bd3f-5bd2e4ab5294",
+      "name": "Nintendo - Nintendo Entertainment System",
+      "destination": "nes",
+      "extensions": [
+        ".nes"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "70889b9d-407c-5d9f-ac76-e92ab88399be",
+      "name": "Nintendo - Super Nintendo Entertainment System",
+      "destination": "snes",
+      "extensions": [
+        ".sfc"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "4b92019a-28da-50f2-9445-6fb622e3fffa",
+      "name": "Nintendo - Wii",
+      "destination": "wii",
+      "extensions": [
+        ".wbfs"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "216f2327-53ee-55e8-8633-cfefdcb1aab3",
+      "name": "NEC - PC Engine - TurboGrafx 16",
+      "destination": "pcengine",
+      "extensions": [
+        ".pce"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "4b1c5fe5-b857-53d0-8003-41119fb05051",
+      "name": "NEC - PC Engine CD - TurboGrafx-CD",
+      "destination": "pcenginecd",
+      "extensions": [
+        ".chd"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "df5483a4-15f1-567e-a2ae-20767ee1bee3",
+      "name": "Philips CD-i",
+      "destination": "cdimono1",
+      "extensions": [
+        ".chd"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "922a71b7-79af-5d7a-ba2c-32e214a8824a",
+      "name": "Sega - 32X",
+      "destination": "32x",
+      "extensions": [
+        ".32x"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "d090423c-3605-5f55-8a2d-17d1c4e8a1a1",
+      "name": "Sega - Dreamcast",
+      "destination": "dreamcast",
+      "extensions": [
+        ".chd"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "f165b4ba-68fa-50bb-b5a2-cf7202b32b0b",
+      "name": "Sega - Game Gear",
+      "destination": "gamegear",
+      "extensions": [
+        ".gg"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "ced18308-f429-57eb-bec2-d3b9716e1f59",
+      "name": "Sega - Master System - Mark III",
+      "destination": "mastersystem",
+      "extensions": [
+        ".sms"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "3417b714-88f4-536f-a033-8fbb2d23b299",
+      "name": "Sega - Mega-CD - Sega CD",
+      "destination": "segacd",
+      "extensions": [
+        ".chd"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "67a27e38-56ef-58a7-937e-d2baef8081cf",
+      "name": "Sega - Mega Drive - Genesis",
+      "destination": "megadrive",
+      "extensions": [
+        ".md"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "6345876d-2dda-5279-b5f0-37ac39bc378b",
+      "name": "Sega - Saturn",
+      "destination": "saturn",
+      "extensions": [],
+      "method": "extract"
+    },
+    {
+      "id": "2244e45b-50e1-5a3f-9edd-bb67fb0d757a",
+      "name": "SNK - Neo Geo Pocket Color",
+      "destination": "ngpc",
+      "extensions": [
+        ".ngc"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "49471df6-2796-549f-b9b6-97550387baa2",
+      "name": "Sony - PlayStation",
+      "destination": "psx",
+      "extensions": [
+        ".chd"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "a19ec10b-c978-510e-8c36-560b06b1924a",
+      "name": "Sony - PlayStation 2",
+      "destination": "ps2",
+      "extensions": [
+        ".chd"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "8e373c40-a423-5bab-ab1e-edc37e2b32b2",
+      "name": "Sony - Playstation 3",
+      "destination": "ps3",
+      "extensions": [
+        ".iso"
+      ],
+      "method": "extract"
+    },
+    {
+      "id": "8232a397-accc-5cc3-8460-8ec9098a25fc",
+      "name": "Sony - PlayStation Portable",
+      "destination": "psp",
+      "extensions": [
+        ".iso"
+      ],
+      "method": "extract"
+    }
+  ]
+}

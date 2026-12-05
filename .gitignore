@@ -1,0 +1,85 @@
+# Python and testing
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+.coverage*
+htmlcov/
+
+# Local environments
+.venv/
+venv/
+env/
+ENV/
+.env
+.env.*
+!.env.example
+
+# Builds and packages
+build/
+dist/
+*.egg-info/
+*.whl
+*.deb
+*.pkg.tar.*
+*.tar.gz
+
+# Temporary files and logs
+*.tmp
+*.swp
+*~
+*.log
+logs/
+tmp/
+.cache/
+
+# Local configuration and editor state
+*.local.ini
+*.local.toml
+*.local.json
+.romprepper/
+.vscode/
+.idea/
+.DS_Store
+
+# User data and game collections
+/lists/
+roms/
+rom_collections/
+bios/
+*.rom
+*.zip
+*.7z
+*.nes
+*.sfc
+*.gb
+*.gbc
+*.gba
+*.nds
+*.cci
+*.rvz
+*.z64
+*.wbfs
+*.pce
+*.32x
+*.gg
+*.sms
+*.md.rom
+*.ngc
+*.chd
+*.cue
+*.gdi
+*.iso
+*.bin
+*.raw
+*.m3u
+
+# Private audit and desktop evidence
+/audit-artifacts/
+/screenshots/
+/benchmark-artifacts/
+*.trace
+*.prof
+*.pem
+*.key
