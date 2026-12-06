@@ -4,9 +4,13 @@
 
 **Prepare. Convert. Organize.**
 
-The initial release provides an Arch package and a generic Linux archive for x86-64. See the [build and installation guide](BUILD.md).
+The release provides an Arch package and a generic Linux archive for x86-64. See the [build and installation guide](BUILD.md).
 
-RomPrepper 2.0.0 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
+RomPrepper 2.0.1 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
+
+## Platform compatibility
+
+CachyOS and Omarchy Edge have verified compatibility. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred. Final-package acceptance for 2.0.1 is pending.
 
 ## Run from the project directory
 
@@ -86,7 +90,7 @@ The sidebar opens Extract Files, Game Transfer, Game List Creator, Convert to CH
 | Paths | Default source and destination are blank. A blank game-list output uses the XDG data directory's `lists` folder. Explicit tool choices take precedence during the session. When remembering is enabled, a saved per-tool folder takes precedence over its global default at startup. Absolute paths can point to directories that will be created by a supported operation. Each tool validates its paths and destination before processing. |
 | Game Systems | The default collection has **27 ordered definitions**. Use the editor to search, add, edit, remove, reorder, import, export, or restore definitions. **Save settings** applies the draft to Extract Files. |
 | Dependencies | Executable fields are blank for automatic detection. Optional overrides apply to 7-Zip, chdman, and bchunk. **Recheck dependencies** inspects the entered paths asynchronously. **Save settings** applies overrides to processing. ZIP is built in, and libarchive supplies 7z decoding. |
-| About | RomPrepper name, original cartridge icon, authoritative version, development-build status, and MIT license. |
+| About | RomPrepper name, original cartridge icon, tagline, version, release status, credits, MIT license, and GitHub repository link. |
 
 **Restore defaults** resets General, Appearance, Paths, executable overrides and remembered choices after confirmation. Game Systems has its own restore action. These actions preserve user files. Legacy History startup or remembered selections fall back to Extract Files. Obsolete data stays in place. Results remain available in the completion dialog, with manual export and bounded diagnostic logging.
 

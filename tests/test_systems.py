@@ -25,7 +25,7 @@ class SystemModelTests(unittest.TestCase):
             ini[f"system.{index}"] = {
                 "name": system.name,
                 "destination": system.destination,
-                "preferred_types": ",".join(system.extensions),
+                "preferred_types": ",".join(system.extensions) if system.destination != "saturn" else "",
                 "special_instructions": "no_extract" if system.method is ArchiveMethod.KEEP else "",
             }
         with self.legacy.open("w", encoding="utf-8") as stream:
@@ -37,16 +37,37 @@ class SystemModelTests(unittest.TestCase):
         systems = default_systems()
         self.assertEqual(len(systems), 27)
         self.assertEqual(len({s.id for s in systems}), 27)
-        self.assertEqual(systems, read_import(self.legacy).require_valid())
+        legacy_systems = read_import(self.legacy).require_valid()
+        self.assertEqual(next(s.extensions for s in legacy_systems if s.destination == "saturn"), ())
+        expected_defaults = tuple(
+            replace(system, extensions=(".chd",)) if system.destination == "saturn" else system
+            for system in legacy_systems
+        )
+        self.assertEqual(systems, expected_defaults)
         for section, system in zip(ini.sections(), systems):
             expected = ini[section]
             self.assertEqual(system.name, expected["name"])
             self.assertEqual(system.destination, expected["destination"])
-            self.assertEqual(",".join(system.extensions), expected["preferred_types"])
+            expected_formats = ".chd" if system.destination == "saturn" else expected["preferred_types"]
+            self.assertEqual(",".join(system.extensions), expected_formats)
             self.assertEqual(system.method, ArchiveMethod.KEEP if expected["special_instructions"] else ArchiveMethod.EXTRACT)
         by_folder = {s.destination: s.extensions for s in systems}
         self.assertEqual([by_folder[key] for key in ("dreamcast", "ngpc", "ps2", "saturn")],
-                         [(".chd",), (".ngc",), (".chd",), ()])
+                         [(".chd",), (".ngc",), (".chd",), (".chd",)])
+
+    def test_saved_saturn_formats_survive_reopening(self):
+        for extensions in ((), (".cue",)):
+            with self.subTest(extensions=extensions):
+                store = SettingsStore(self.path)
+                systems = tuple(
+                    replace(system, extensions=extensions) if system.destination == "saturn" else system
+                    for system in default_systems()
+                )
+                store.preferences.game_systems = encode_systems(systems)
+                store.save()
+                saved = self.path.read_bytes()
+                self.assertEqual(SettingsStore(self.path).preferences.systems(), systems)
+                self.assertEqual(self.path.read_bytes(), saved)
 
     def test_validation_and_non_mutating_destination_preparation(self):
         reference = default_systems()[0]
@@ -111,7 +132,7 @@ class SystemModelTests(unittest.TestCase):
         store.save()
         self.assertTrue(store.migrate_legacy_systems(self.legacy))
         stored = SettingsStore(self.path)
-        self.assertEqual(stored.preferences.systems()[:27], default_systems())
+        self.assertEqual(stored.preferences.systems(), read_import(self.legacy).require_valid())
         self.assertEqual(stored.preferences.systems()[-1].extensions, (".ZIP",))
         self.assertEqual(stored.preferences.systems()[-1].method, ArchiveMethod.KEEP)
         self.assertEqual(stored.preferences.appearance, "Dark")

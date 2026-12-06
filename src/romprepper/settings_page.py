@@ -8,7 +8,7 @@ from PySide6.QtWidgets import (
     QPushButton, QScrollArea, QStackedWidget, QStyledItemDelegate, QVBoxLayout, QWidget,
 )
 
-from . import APP_NAME, __version__
+from . import APP_NAME, RELEASE_STATUS, __version__
 from .catalog import TOOLS
 from .config import APPEARANCES, Preferences, absolute_path
 from .dependencies_page import DependenciesPage
@@ -118,8 +118,18 @@ class SettingsPage(QWidget):
         artwork.setPixmap(icon.pixmap(QSize(64, 64), self.devicePixelRatioF()))
         artwork.setAccessibleName("Original RP cartridge icon")
         about.addWidget(artwork)
-        about.addWidget(label(f"{APP_NAME} {__version__}", "section"))
-        about.addWidget(label("Development build · MIT License", "muted"))
+        about.addWidget(label(APP_NAME, "section"))
+        about.addWidget(label("Prepare. Convert. Organize.", "muted"))
+        about.addWidget(label(f"Version {__version__}"))
+        about.addWidget(label(RELEASE_STATUS, "muted"))
+        about.addWidget(label("Developed by StaleUser0101"))
+        about.addWidget(label("Copyright © 2026 StaleUser0101", wrap=True))
+        about.addWidget(label("Licensed under the MIT License", wrap=True))
+        repository = label('<a href="https://github.com/StaleUser0101/RomPrepper">GitHub Repository</a>')
+        repository.setTextFormat(Qt.TextFormat.RichText)
+        repository.setTextInteractionFlags(Qt.TextInteractionFlag.TextBrowserInteraction)
+        repository.setOpenExternalLinks(True)
+        about.addWidget(repository)
         about.addStretch()
 
         self.message = label("", "error", wrap=True)

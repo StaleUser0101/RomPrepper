@@ -195,7 +195,9 @@
       "id": "6345876d-2dda-5279-b5f0-37ac39bc378b",
       "name": "Sega - Saturn",
       "destination": "saturn",
-      "extensions": [],
+      "extensions": [
+        ".chd"
+      ],
       "method": "extract"
     },
     {

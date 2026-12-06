@@ -11,7 +11,7 @@ from unittest.mock import patch
 
 from PySide6.QtCore import QSize, Qt
 from PySide6.QtTest import QTest
-from PySide6.QtWidgets import QMessageBox, QScrollArea
+from PySide6.QtWidgets import QLabel, QMessageBox, QScrollArea
 
 from qt_cleanup import dispose_widget
 
@@ -59,12 +59,36 @@ class ApplicationTests(unittest.TestCase):
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text())
         self.assertEqual(metadata["tool"]["setuptools"]["dynamic"]["version"]["attr"], "romprepper.__version__")
         self.assertEqual(metadata["project"]["scripts"]["romprepper"], "romprepper.app:main")
-        self.assertEqual(__version__, "2.0.0")
+        self.assertEqual(__version__, "2.0.1")
         process = subprocess.run(
             [sys.executable, "-m", "romprepper", "--version"],
             check=True, text=True, capture_output=True, timeout=10,
         )
         self.assertEqual(process.stdout.strip(), f"RomPrepper {__version__}")
+
+    def test_about_release_content_and_repository_link(self):
+        window = self.window()
+        window.navigation.setCurrentItem(window.items["settings"])
+        settings = window.settings
+        settings.sections.setCurrentRow(settings.sections.count() - 1)
+        about = settings.stack.currentWidget()
+        labels = {widget.text(): widget for widget in about.findChildren(QLabel)}
+        repository = '<a href="https://github.com/StaleUser0101/RomPrepper">GitHub Repository</a>'
+        self.assertEqual(list(labels), [
+            "About", "", "RomPrepper", "Prepare. Convert. Organize.", f"Version {__version__}",
+            "Stable Release", "Developed by StaleUser0101", "Copyright © 2026 StaleUser0101",
+            "Licensed under the MIT License", repository,
+        ])
+        self.assertTrue(labels[repository].openExternalLinks())
+        self.assertEqual(labels[repository].textInteractionFlags(), Qt.TextInteractionFlag.TextBrowserInteraction)
+        for appearance in ("Light", "Dark"):
+            with self.subTest(appearance=appearance):
+                settings.appearance.setCurrentText(appearance)
+                window.resize(*MINIMUM_SIZE)
+                self.app.processEvents()
+                for widget in labels.values():
+                    self.assertTrue(widget.isVisible())
+                    self.assertTrue(about.rect().contains(widget.geometry()))
 
     def test_original_icon(self):
         self.assertEqual(

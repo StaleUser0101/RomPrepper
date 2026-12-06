@@ -180,7 +180,7 @@ PYTHON
 }
 
 main() {
-    local version=2.0.0
+    local version=2.0.1
     local method=auto check=0 source= native_version asset digest id="" like=""
     [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || fail 'Requires Linux x86-64.'
     [[ $(id -u) != 0 ]] || fail 'Run as the regular desktop user.'

@@ -4,6 +4,12 @@
 
 - Preserved the local Rom Processor v1.3 baseline, including its original icon and INI. The legacy application behavior and displayed version remain preserved.
 
+## RomPrepper 2.0.1
+
+- Set the bundled Sega Saturn preferred format to .chd. Saved system definitions are preserved.
+- Updated About with release metadata, credits, MIT license, and a GitHub repository link.
+- Documented CachyOS and Omarchy Edge compatibility, pending Omarchy Stable dependencies, and the Debian deferral.
+
 ## RomPrepper 2.0.0
 
 - Prepared the Arch package, generic Linux archive, and checksum-verifying quick installer. Debian-family installation is deferred pending dependency security and native verification.

@@ -49,7 +49,7 @@ class Theme(QObject):
             "Window": "background", "Base": "input", "AlternateBase": "surface",
             "WindowText": "text", "Text": "text", "Button": "surface",
             "ButtonText": "text", "PlaceholderText": "muted", "ToolTipBase": "surface",
-            "ToolTipText": "text", "Mid": "progress_track",
+            "ToolTipText": "text", "Mid": "progress_track", "Link": "focus",
         }
         for role, key in roles.items():
             palette.setColor(getattr(QPalette.ColorRole, role), QColor(colors[key]))
