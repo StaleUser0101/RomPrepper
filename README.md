@@ -177,7 +177,7 @@ Progress and cancellation are inline while work runs. A result dialog shows comp
 
 ## Extract Files
 
-During processing, Extract Files shows the current archive or output file, elapsed time, and verified output files published out of the selected total. Use **Cancel operation** to stop remaining work.
+During processing, the progress panel appears between Inputs and output and Options, as in CHD and ISO conversion. It shows the current archive or output file, elapsed time, and verified output files published out of the selected total. Use **Cancel operation** to stop remaining work.
 
 Choose a game system, source folder, and destination root. Select one ZIP or 7z directly, or select individual files from **Preview Files**. The saved system definition determines the destination subfolder and whether to extract or copy archives intact. Paths and preferred formats are shown beneath the inputs. **Preview details** exposes full paths, planning warnings, member names, and storage. **Process Files** runs the eligible checked rows.
 

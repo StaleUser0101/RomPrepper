@@ -188,9 +188,8 @@ class ExtractForm(ToolForm):
         self.actions[0].clicked.connect(self._prepare)
         self.actions[1].clicked.connect(self._execute)
         self.operation = OperationPanel(manager, self.page, compact=True, moving_progress=True, file_progress=True)
-        self.operation.log.setMaximumHeight(85)
         self.operation.hide()
-        self.layout.addWidget(self.operation)
+        self.layout.insertWidget(self.layout.indexOf(self.options), self.operation)
         for field in self.paths.values():
             field.edit.textChanged.connect(self._inputs_changed)
         for option in self.checkboxes:

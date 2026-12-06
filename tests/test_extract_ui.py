@@ -122,12 +122,47 @@ class ExtractionUiTests(unittest.TestCase):
                 self.until(lambda: tool.operation.current.text() == "Publishing fixture.nes")
                 self.assertEqual(tool.operation.progress.value(), 0)
                 self.assertIn("0 / 1 files", tool.operation.timing.text())
+                for width, height in ((759, 924), (1500, 1100)):
+                    self.window.resize(width, height)
+                    geometries = {}
+                    for key in ("extract", "chd", "iso"):
+                        form = self.select(key)
+                        operation = form.operation
+                        operation.show()
+                        activity = next(button for button in operation.findChildren(QPushButton)
+                                        if button.text() == "Activity log")
+                        try:
+                            for show_log in (False, True):
+                                activity.setChecked(show_log)
+                                self.app.processEvents()
+                                form.layout.activate()
+                                operation.layout().activate()
+                                self.assertTrue(operation.isVisible())
+                                self.assertEqual(operation.y() - form.inputs.geometry().bottom() - 1,
+                                                 form.layout.spacing())
+                                self.assertEqual(form.options.y() - operation.geometry().bottom() - 1,
+                                                 form.layout.spacing())
+                                self.assertEqual(operation.x(), form.inputs.x())
+                                self.assertEqual(operation.width(), form.inputs.width())
+                                self.assertEqual(operation.log.isVisible(), show_log)
+                                geometry = (operation.size(), operation.progress.geometry(),
+                                            operation.cancel.geometry(), operation.log.geometry() if show_log else None)
+                                if key == "extract":
+                                    geometries[show_log] = geometry
+                                else:
+                                    self.assertEqual(geometry, geometries[show_log])
+                        finally:
+                            activity.setChecked(False)
+                            if key != "extract":
+                                operation.hide()
+                    self.select("extract")
                 before = tool.operation.timing.text()
                 self.until(lambda: tool.operation.timing.text() != before)
             finally:
                 tool.operation.cancel.click()
             self.until(lambda: isinstance(self.app.activeModalWidget(), ProcessingResultDialog))
         self.assertEqual(self.manager.result.state, State.CANCELLED)
+        self.assertTrue(tool.operation.isHidden())
         self.assertEqual(source.read_bytes(), b"disposable")
         self.assertFalse(list(self.output.rglob("fixture.nes")))
         self.app.activeModalWidget().reject()

@@ -8,6 +8,7 @@
 
 - Preserved Dreamcast GD-ROM density markers in staged CUE files and checked the high-density boundary before publishing CHDs.
 - Updated Extract Files to show verified output counts, the current file and live elapsed time in the shared cancellable progress panel.
+- Aligned the Extract Files progress panel and activity log with the CHD and ISO layouts.
 
 ## RomPrepper 2.0.2
 
