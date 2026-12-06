@@ -5,12 +5,24 @@ import re
 import selectors
 import signal
 import subprocess
+import sys
 from dataclasses import dataclass
 from pathlib import Path
 from time import monotonic, sleep
 
 POLL_INTERVAL = 0.05
 TERMINATION_GRACE = 0.35
+
+
+def archive_worker_command(*arguments):
+    # Packaged launchers add the application directory only to their own sys.path.
+    package_root = str(Path(__file__).resolve().parents[2])
+    bootstrap = (
+        "import runpy, sys; "
+        "sys.path.insert(0, sys.argv.pop(1)); "
+        "runpy.run_module('romprepper.processing.archive_worker', run_name='__main__', alter_sys=True)"
+    )
+    return [sys.executable, "-I", "-B", "-c", bootstrap, package_root, *arguments]
 
 
 @dataclass(frozen=True)

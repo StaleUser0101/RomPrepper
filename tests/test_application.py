@@ -59,7 +59,7 @@ class ApplicationTests(unittest.TestCase):
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text())
         self.assertEqual(metadata["tool"]["setuptools"]["dynamic"]["version"]["attr"], "romprepper.__version__")
         self.assertEqual(metadata["project"]["scripts"]["romprepper"], "romprepper.app:main")
-        self.assertEqual(__version__, "2.0.1")
+        self.assertEqual(__version__, "2.0.2")
         process = subprocess.run(
             [sys.executable, "-m", "romprepper", "--version"],
             check=True, text=True, capture_output=True, timeout=10,

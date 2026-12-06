@@ -4,6 +4,10 @@
 
 - Preserved the local Rom Processor v1.3 baseline, including its original icon and INI. The legacy application behavior and displayed version remain preserved.
 
+## RomPrepper 2.0.2
+
+- Fixed archive worker launch in packaged installations, restoring libarchive detection, 7z preview and extraction, and optional 7-Zip integrity checks.
+
 ## RomPrepper 2.0.1
 
 - Set the bundled Sega Saturn preferred format to .chd. Saved system definitions are preserved.

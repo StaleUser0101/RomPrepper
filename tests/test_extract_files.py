@@ -186,17 +186,22 @@ class ExtractFilesTests(unittest.TestCase):
     def test_real_7z_and_zip_with_optional_standalone_integrity_tool(self):
         fixture = self.root / "a.rom"
         fixture.write_bytes(b"7z fixture" * 500)
-        subprocess.run(["bsdtar", "--format", "7zip", "-cf", str(self.source / "real.7z"),
+        source = self.source / "real.7z"
+        subprocess.run(["bsdtar", "--format", "7zip", "-cf", str(source),
                         "-C", str(self.root), fixture.name], check=True)
+        original = source.read_bytes()
         self.zip(("zipped.rom", b"zip fixture"))
         program = os.environ.get("ROMPREPPER_TEST_7ZIP", "")
         plan = self.prepare(sevenzip_path=program)
+        self.assertEqual(len(plan.initial_selection), 2)
+        self.assertFalse(self.destination.exists())
         if program:
             self.assertEqual(plan.sevenzip, program)
         result = self.execute(plan)
         self.assertEqual(result.state, State.COMPLETED, result.errors)
         self.assertEqual((self.target / "a.rom").read_bytes(), fixture.read_bytes())
         self.assertEqual((self.target / "zipped.rom").read_bytes(), b"zip fixture")
+        self.assertEqual(source.read_bytes(), original)
 
     def test_encrypted_7z_and_links_refused_by_real_decoders(self):
         program = os.environ.get("ROMPREPPER_TEST_7ZIP") or shutil.which("7zz")

@@ -3,7 +3,6 @@
 import json
 import os
 import re
-import sys
 import tempfile
 from collections import Counter
 from dataclasses import dataclass, replace
@@ -20,7 +19,7 @@ from .game_lists import inspect_output
 from .game_transfer import Candidate, _capacity, _case_check, _directory_parent, conflicting_paths
 from .operations import Progress, Result, State
 from .plans import Action, Entry, Plan, Request, execute_copy
-from .processes import ProcessFailure, run_process
+from .processes import ProcessFailure, archive_worker_command, run_process
 from .replacement import (
     RECOVERY_RESERVE, capture_replacement, check_replacement_capabilities, is_recovery_directory,
 )
@@ -127,7 +126,7 @@ class ExtractResult(Result):
 
 
 def _archive(source, cancellation, stage=None):
-    arguments = [sys.executable, "-m", "romprepper.processing.archive_worker", str(source)]
+    arguments = archive_worker_command(str(source))
     if stage is not None:
         arguments.append(str(stage))
     response = run_process(arguments, cancellation, timeout=125, output_limit=8 * 1024**2, check=False)
@@ -451,8 +450,8 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
                 report(Progress(f"Validating and staging {item.source.name}", number, len(rows),
                                 estimate_remaining=False))
                 if plan.sevenzip:
-                    run_process([sys.executable, "-m", "romprepper.processing.archive_worker",
-                                 "--test-tool", plan.sevenzip, str(item.source)], cancellation, timeout=125)
+                    run_process(archive_worker_command("--test-tool", plan.sevenzip, str(item.source)),
+                                cancellation, timeout=125)
                     _recheck_source(item)
                 with tempfile.TemporaryDirectory(prefix=".romprepper-extract-", dir=temporary) as folder:
                     stage = Path(folder)

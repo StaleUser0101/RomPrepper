@@ -6,11 +6,11 @@
 
 The release provides an Arch package and a generic Linux archive for x86-64. See the [build and installation guide](BUILD.md).
 
-RomPrepper 2.0.1 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
+RomPrepper 2.0.2 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
 
 ## Platform compatibility
 
-CachyOS and Omarchy Edge have verified compatibility. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred. Final-package acceptance for 2.0.1 is pending.
+CachyOS and Omarchy Edge have verified compatibility. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred. Final-package acceptance for 2.0.2 is pending.
 
 ## Run from the project directory
 

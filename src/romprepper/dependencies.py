@@ -4,12 +4,11 @@ import json
 import os
 import re
 import shutil
-import sys
 from dataclasses import dataclass
 from enum import StrEnum
 from pathlib import Path
 
-from .processing.processes import ProcessFailure, run_process
+from .processing.processes import ProcessFailure, archive_worker_command, run_process
 
 
 @dataclass(frozen=True)
@@ -142,8 +141,8 @@ def detect_archive_readers(cancellation):
     """Probe the native library in the same bounded worker used for archive reads."""
     builtin = Detection("zip", Availability.BUILTIN, detail="Compression support depends on the Python runtime.")
     try:
-        response = run_process([sys.executable, "-m", "romprepper.processing.archive_worker",
-                                "--check-libarchive"], cancellation, timeout=1.5, output_limit=4096)
+        response = run_process(archive_worker_command("--check-libarchive"), cancellation,
+                               timeout=1.5, output_limit=4096)
         state, version, detail = json.loads(response.stdout)
         status = {"available": Availability.AVAILABLE, "unavailable": Availability.REQUIRED,
                   "incompatible": Availability.INCOMPATIBLE}[state]
