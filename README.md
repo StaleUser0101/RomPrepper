@@ -6,11 +6,11 @@
 
 The release provides an Arch package and a generic Linux archive for x86-64. See the [build and installation guide](BUILD.md).
 
-RomPrepper 2.0.2 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
+RomPrepper 2.0.3 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
 
 ## Platform compatibility
 
-CachyOS and Omarchy Edge have verified compatibility. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred. Final-package acceptance for 2.0.2 is pending.
+CachyOS and Omarchy Edge have verified compatibility. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred. Final-package acceptance for 2.0.3 is pending.
 
 ## Run from the project directory
 
@@ -38,6 +38,8 @@ The implementation accepts UTF-8 CUE with BINARY inputs and MODE1/2048, MODE1/23
 A private directory on the destination filesystem holds copied source snapshots, canonical descriptors, the staged CHD, and applicable DVD readback. Free-space checks reserve room for staged inputs, temporary outputs, and publication. Preview creates none of these. Basic CHD header, media and available track metadata checks are mandatory. Default verification and protected replacement also require both chdman SHA-1 confirmations. If supported, DVD readback compares logical content by SHA-256. Internal integrity and CD track metadata do not establish CD content equivalence. Results distinguish converted size from reclaimed storage. The conversion bar shows the current file’s reported compression progress. Preparation, verification, readback and publication use a moving indicator without a percentage.
 
 Real chdman 0.289 converted the generated single-track data, two-track audio, mixed data/audio, separate track-file, and three-track GDI fixtures. It also converted a generated ISO9660 image when explicitly selected as CD and as DVD. Independent readback matched the tested track data and layout, or the logical DVD image. When permanent deletion is requested for an eligible disc, production CD and GDI verification uses split readback and verifies normalized track boundaries, mode, sector size, indexes, gaps and sector SHA-256. GDI also checks each track’s LBA. DVD verifies the readback length and logical SHA-256. During ordinary CD and GDI processing the application reports internal integrity and available layout checks. The established M4 filesystem results apply to shared publication and recovery primitives. CHD also requires a private staging directory and adequate space for complete source snapshots. In particular, mount options on FAT32 or exFAT must provide private directory permissions. Conservative bounds may refuse a FAT32 conversion whose compressed output could fit. Keep the volatile and recovery storage limits in mind when choosing a destination.
+
+Dreamcast CUE/BIN sets with both density markers retain their GD-ROM layout in the output CHD. For acceptance, convert a fresh copy with source deletion disabled and boot the resulting CHD in Flycast.
 
 ### Permanently delete verified CHD sources
 
@@ -174,6 +176,8 @@ Progress and cancellation are inline while work runs. A result dialog shows comp
 **Export Missing Games** writes the original unmatched entries as a UTF-8 BOM CSV. Ambiguous matches, conflicts, deselection and copy failures are separate outcomes. An empty export contains only the BOM and loads as zero requests. Any existing export file requires protected replacement confirmation.
 
 ## Extract Files
+
+During processing, Extract Files shows the current archive or output file, elapsed time, and verified output files published out of the selected total. Use **Cancel operation** to stop remaining work.
 
 Choose a game system, source folder, and destination root. Select one ZIP or 7z directly, or select individual files from **Preview Files**. The saved system definition determines the destination subfolder and whether to extract or copy archives intact. Paths and preferred formats are shown beneath the inputs. **Preview details** exposes full paths, planning warnings, member names, and storage. **Process Files** runs the eligible checked rows.
 

@@ -33,6 +33,39 @@ def track_contents(disc):
 
 class NativeChdTests(unittest.TestCase):
     @unittest.skipUnless(shutil.which("chdman"), "Install chdman to run native CHD integration")
+    def test_dreamcast_cue_matches_legacy_gdrom(self):
+        executable = shutil.which("chdman")
+        with tempfile.TemporaryDirectory(prefix="romprepper-native-gd-cue-") as folder:
+            root = Path(folder)
+            cue = root / "Dreamcast.cue"
+            cue.write_text(
+                'REM SINGLE-DENSITY AREA\nFILE "low.bin" BINARY\n'
+                'TRACK 01 MODE1/2352\nINDEX 01 00:00:00\n'
+                'FILE "audio.bin" BINARY\nTRACK 02 AUDIO\nINDEX 00 00:00:00\nINDEX 01 00:02:00\n'
+                'REM HIGH-DENSITY AREA\nFILE "high.bin" BINARY\n'
+                'TRACK 03 MODE1/2352\nINDEX 00 00:00:00\nINDEX 01 00:02:00\n'
+            )
+            for name, pattern in (("low.bin", b"a"), ("audio.bin", b"bc"), ("high.bin", b"def")):
+                (root / name).write_bytes(pattern * (2352 * 300 // len(pattern)))
+            originals = {path: path.read_bytes() for path in root.iterdir()}
+
+            def invoke(*args):
+                return subprocess.run([executable, *args], cwd=root, check=True,
+                                      capture_output=True, timeout=60).stdout
+
+            invoke("createcd", "-i", str(cue), "-o", "legacy.chd")
+            token = Cancellation()
+            plan = prepare_chd(ChdOptions(root, individual=cue, executable=executable), token)
+            result = execute_chd(plan, {0}, token, lambda _: None)
+            self.assertEqual(result.state, State.COMPLETED, result.errors)
+            output = cue.with_suffix(".chd")
+            info = invoke("info", "-i", output.name)
+            self.assertEqual(info.count(b"Tag='CHGD'"), 3)
+            self.assertIn("chdman integrity passed", result.verification[0])
+            self.assertEqual(output.read_bytes(), (root / "legacy.chd").read_bytes())
+            self.assertEqual({path: path.read_bytes() for path in originals}, originals)
+
+    @unittest.skipUnless(shutil.which("chdman"), "Install chdman to run native CHD integration")
     def test_generated_layouts(self):
         executable = shutil.which("chdman")
         with tempfile.TemporaryDirectory(prefix="romprepper-native-chd-") as folder:

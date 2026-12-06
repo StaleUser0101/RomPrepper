@@ -162,6 +162,19 @@ class ChdTests(unittest.TestCase):
         result = self.execute(self.plan())
         self.assertEqual(result.state, State.COMPLETED, result.errors)
 
+    def test_gd_cue_refuses_chd_with_plain_cd_metadata(self):
+        cue, track = self.cue()
+        (self.source / "high.bin").write_bytes(track.read_bytes())
+        cue.write_text("REM SINGLE-DENSITY AREA\n" + cue.read_text() +
+                       'REM HIGH-DENSITY AREA\nFILE "high.bin" BINARY\n'
+                       'TRACK 02 MODE1/2352\nINDEX 01 00:00:00\n')
+        result = self.execute(self.plan())
+        self.assertEqual(result.state, State.FAILED)
+        self.assertIn("GD-ROM density boundary", result.errors[0])
+        self.assertFalse(cue.with_suffix(".chd").exists())
+        self.assertTrue(cue.is_file())
+        self.assertTrue(track.is_file())
+
     def test_unsafe_invalid_and_alias_tracks_are_blocked(self):
         cue, track = self.cue()
         alias = self.source / "alias.bin"

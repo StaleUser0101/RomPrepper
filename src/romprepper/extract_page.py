@@ -187,7 +187,7 @@ class ExtractForm(ToolForm):
         self.footer.insertStretch(0)
         self.actions[0].clicked.connect(self._prepare)
         self.actions[1].clicked.connect(self._execute)
-        self.operation = OperationPanel(manager, self.page, compact=True)
+        self.operation = OperationPanel(manager, self.page, compact=True, moving_progress=True, file_progress=True)
         self.operation.log.setMaximumHeight(85)
         self.operation.hide()
         self.layout.addWidget(self.operation)

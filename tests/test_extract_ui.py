@@ -98,6 +98,40 @@ class ExtractionUiTests(unittest.TestCase):
         self.assertIsNone(self.app.activeModalWidget())
         self.assertFalse(tool.operation.isVisible())
 
+    def test_progress_shows_current_file_counts_elapsed_and_cancel(self):
+        tool = self.select("extract")
+        tool.system_selector.setCurrentIndex(next(i for i in range(tool.system_selector.count())
+                                                  if "Nintendo Entertainment System" in tool.system_selector.itemText(i)))
+        tool.paths["source"].set_value(str(self.source))
+        tool.paths["destination"].set_value(str(self.output))
+        source = self.source / "fixture.nes"
+        source.write_bytes(b"disposable")
+        tool.actions[0].click()
+        self.until(lambda: self.manager.state is State.READY)
+
+        def wait_for_cancel(plan, index, token, **kwargs):
+            deadline = time.monotonic() + 8
+            while not token.requested and time.monotonic() < deadline:
+                time.sleep(0.01)
+            token.check()
+            raise AssertionError("Cancellation was not requested")
+
+        with patch("romprepper.processing.extract_files.execute_copy", side_effect=wait_for_cancel):
+            tool.actions[1].click()
+            try:
+                self.until(lambda: tool.operation.current.text() == "Publishing fixture.nes")
+                self.assertEqual(tool.operation.progress.value(), 0)
+                self.assertIn("0 / 1 files", tool.operation.timing.text())
+                before = tool.operation.timing.text()
+                self.until(lambda: tool.operation.timing.text() != before)
+            finally:
+                tool.operation.cancel.click()
+            self.until(lambda: isinstance(self.app.activeModalWidget(), ProcessingResultDialog))
+        self.assertEqual(self.manager.result.state, State.CANCELLED)
+        self.assertEqual(source.read_bytes(), b"disposable")
+        self.assertFalse(list(self.output.rglob("fixture.nes")))
+        self.app.activeModalWidget().reject()
+
     def test_only_relevant_settings_discard_ready_extraction_plan(self):
         tool = self.select("extract")
         tool.system_selector.setCurrentIndex(next(i for i in range(tool.system_selector.count())

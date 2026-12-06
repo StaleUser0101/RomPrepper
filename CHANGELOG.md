@@ -4,6 +4,11 @@
 
 - Preserved the local Rom Processor v1.3 baseline, including its original icon and INI. The legacy application behavior and displayed version remain preserved.
 
+## RomPrepper 2.0.3
+
+- Preserved Dreamcast GD-ROM density markers in staged CUE files and checked the high-density boundary before publishing CHDs.
+- Updated Extract Files to show verified output counts, the current file and live elapsed time in the shared cancellable progress panel.
+
 ## RomPrepper 2.0.2
 
 - Fixed archive worker launch in packaged installations, restoring libarchive detection, 7z preview and extraction, and optional 7-Zip integrity checks.

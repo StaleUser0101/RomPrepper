@@ -19,7 +19,7 @@ def track_slices(files, tracks):
         following = tracks[index + 1:index + 2]
         end = following[0].indexes[0][1] * width if following and following[0].file == track.file else stamp.size
         indexes = tuple((key, offset - origin) for key, offset in track.indexes)
-        yield ((track.number, track.mode, indexes, track.pregap or 0, track.postgap or 0),
+        yield ((track.number, track.mode, indexes, track.pregap or 0, track.postgap or 0, track.density),
                name, origin * width, end - origin * width, stamp)
 
 

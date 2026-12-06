@@ -353,6 +353,8 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
     targets = {output.path for output in outputs if output.replacement}
     if targets and (authorization is None or authorization.plan_id != plan.id or authorization.replacements != targets):
         raise UnsafePath("Confirm exact replacement paths for this preview")
+    report(Progress("Checking selected sources and destinations", total_items=len(outputs),
+                    estimate_remaining=False, immediate=True))
     needed, free, names, storage = Counter(), {}, {}, {}
     temporary = Path(tempfile.gettempdir())
     with open_directory(temporary) as descriptor:
@@ -398,6 +400,11 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
     deleted = []
     deleted_bytes = 0
     permanent = plan.options.delete_sources
+
+    def progress(current):
+        report(Progress(current, items=len(completed), total_items=len(outputs),
+                        estimate_remaining=False, immediate=True))
+
     for number, item in enumerate(rows):
         item_outputs = []
 
@@ -406,7 +413,8 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
                 cancellation.check()
                 if snapshot(item.source) != item.stamp:
                     raise UnsafePath("Source changed before publication")
-                report(Progress(f"Publishing {output.path.name}", number, len(rows), estimate_remaining=False))
+                current = f"Publishing {output.path.name}"
+                progress(current)
                 available, _ = _capacity(output.anchor)
                 if output.allocated > available:
                     raise UnsafePath("Insufficient destination storage before publication")
@@ -428,6 +436,7 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
                         recheck=lambda: _recheck_source(item), expected_size=member_stamp.size,
                     )
                 completed.append(str(output.path))
+                progress(current)
                 if receipt is not None:
                     recovery.append(str(receipt))
                 if item.original is not None:
@@ -447,8 +456,7 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
             if item.members:
                 if _capacity(temporary)[0] < item.expanded:
                     raise UnsafePath("Insufficient temporary storage")
-                report(Progress(f"Validating and staging {item.source.name}", number, len(rows),
-                                estimate_remaining=False))
+                progress(f"Validating and staging {item.source.name}")
                 if plan.sevenzip:
                     run_process(archive_worker_command("--test-tool", plan.sevenzip, str(item.source)),
                                 cancellation, timeout=125)
@@ -493,6 +501,7 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
                 cancellation.check()
                 # Establish complete publication before any source entry is relocated.
                 for original in expected_approval.originals:
+                    progress(f"Verifying published files for {original.path.name}")
                     verify_published(verified.get(original.path, ()), cancellation)
             except Cancelled:
                 cancelled = True
@@ -506,7 +515,7 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
                     try:
                         cancellation.check()
                         action = "Deleting verified source" if permanent else "Recovering"
-                        report(Progress(f"{action}: {item.source.name}", estimate_remaining=False))
+                        progress(f"{action}: {item.source.name}")
                         remove = delete_original if permanent else recover_original
                         receipt = remove(
                             plan.options.source, item.original, verified[item.source], plan.id, item.action,

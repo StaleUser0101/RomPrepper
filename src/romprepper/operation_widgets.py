@@ -2,7 +2,7 @@
 
 from pathlib import Path
 
-from PySide6.QtCore import QEvent, QRect, QStringListModel, Qt, QTimer, QUrl
+from PySide6.QtCore import QElapsedTimer, QEvent, QRect, QStringListModel, Qt, QTimer, QUrl
 from PySide6.QtGui import QDesktopServices, QPainter
 from PySide6.QtWidgets import (
     QDialog, QDialogButtonBox, QFileDialog, QHBoxLayout, QListView, QMessageBox, QPlainTextEdit, QProgressBar, QTabWidget,
@@ -186,10 +186,16 @@ class MovingProgressBar(QProgressBar):
 
 
 class OperationPanel(QWidget):
-    def __init__(self, manager, parent=None, *, compact=False, moving_progress=False):
+    def __init__(self, manager, parent=None, *, compact=False, moving_progress=False, file_progress=False):
         super().__init__(parent)
         self.manager = manager
         self.compact = compact
+        self.file_progress = file_progress
+        if file_progress:
+            self._elapsed = QElapsedTimer()
+            self._timing_details = ""
+            self._clock = QTimer(self, interval=100)
+            self._clock.timeout.connect(self._update_elapsed)
         self.result = None
         layout = QVBoxLayout(self)
         self.status = label(manager.state.value, "section")
@@ -226,6 +232,13 @@ class OperationPanel(QWidget):
         self._state_changed(manager.state)
 
     def _state_changed(self, state):
+        if self.file_progress:
+            if state in (State.PLANNING, State.RUNNING):
+                self._timing_details = ""
+                self._elapsed.start()
+                self._clock.start()
+            elif not self.manager.active:
+                self._clock.stop()
         self.status.setText(state.value)
         self.cancel.setEnabled(state in (State.PLANNING, State.RUNNING))
         if self.compact:
@@ -253,14 +266,21 @@ class OperationPanel(QWidget):
         self.current.setText(progress.current)
         if self.progress.accessibleDescription() != progress.current:
             self.progress.setAccessibleDescription(progress.current)
-        timing = f"Elapsed {progress.elapsed:.1f} s"
+        details = ""
         if progress.total_bytes is not None:
-            timing += f" · {progress.bytes:,} / {progress.total_bytes:,} bytes"
-            if progress.total_items is not None:
-                timing += f" · {progress.items:,} / {progress.total_items:,} files"
+            details += f" · {progress.bytes:,} / {progress.total_bytes:,} bytes"
+        if progress.total_items is not None and (self.file_progress or progress.total_bytes is not None):
+            details += f" · {progress.items:,} / {progress.total_items:,} files"
         if progress.remaining is not None:
-            timing += f" · About {progress.remaining:.1f} s remaining"
-        self.timing.setText(timing)
+            details += f" · About {progress.remaining:.1f} s remaining"
+        if self.file_progress:
+            self._timing_details = details
+            self._update_elapsed()
+        else:
+            self.timing.setText(f"Elapsed {progress.elapsed:.1f} s{details}")
+
+    def _update_elapsed(self):
+        self.timing.setText(f"Elapsed {self._elapsed.elapsed() / 1000:.1f} s{self._timing_details}")
 
     def _finished(self, result):
         self.result = result

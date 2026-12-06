@@ -73,6 +73,26 @@ class ExtractFilesTests(unittest.TestCase):
         self.assertFalse((self.target / "folder/readme.TXT").exists())
         self.assertTrue(source_zip.exists())
 
+    def test_progress_counts_published_files_and_stops_on_cancellation(self):
+        archive = self.zip(("first.rom", b"1"), ("second.rom", b"2"))
+        original = archive.read_bytes()
+        plan = self.prepare()
+        updates = []
+
+        def report(progress):
+            updates.append(progress)
+            if progress.items == 1:
+                self.token.cancel()
+
+        result = engine.execute_extract(plan, plan.initial_selection, self.token, report)
+        self.assertEqual(result.state, State.CANCELLED)
+        self.assertEqual(len(result.completed), 1)
+        self.assertTrue(all(update.total_items == 2 for update in updates))
+        self.assertEqual(updates[-1].fraction, 0.5)
+        self.assertEqual(updates[-1].current, "Publishing first.rom")
+        self.assertFalse((self.target / "second.rom").exists())
+        self.assertEqual(archive.read_bytes(), original)
+
     def test_preferred_is_warning_blank_allows_any_and_keep_is_copy(self):
         archive = self.zip(("file.bin", b"keep this"), ("notes.txt", b"preserve for intact"))
         plan = self.prepare()

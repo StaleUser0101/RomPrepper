@@ -7,6 +7,8 @@ from pathlib import Path
 from .files import FileStamp, UnsafePath, contained, regular_reader, snapshot
 
 EXTENSIONS = {".cue", ".gdi", ".iso"}
+GD_HIGH_DENSITY_LBA = 45000
+GD_DENSITY_MARKERS = ("SINGLE-DENSITY AREA", "HIGH-DENSITY AREA")
 SECTOR_BYTES = {"MODE1/2048": 2048, "MODE1/2352": 2352, "MODE2/2352": 2352, "AUDIO": 2352}
 
 
@@ -19,6 +21,7 @@ class Track:
     pregap: int | None = None
     postgap: int | None = None
     lba: int | None = None
+    density: str | None = None
 
 
 @dataclass(frozen=True)
@@ -27,6 +30,10 @@ class Disc:
     rationale: str
     files: tuple[tuple[Path, FileStamp], ...]
     tracks: tuple[Track, ...] = ()
+
+    @property
+    def gd_cue(self):
+        return bool(self.tracks and self.tracks[0].density)
 
     @property
     def logical_bytes(self):
@@ -38,6 +45,9 @@ class Disc:
         if self.tracks[0].lba is not None:
             final = self.tracks[-1]
             frames = final.lba - self.tracks[0].lba + self.files[final.file][1].size // SECTOR_BYTES[final.mode]
+        if self.gd_cue:
+            # chdman pads the low-density area up to the GD-ROM boundary.
+            frames += GD_HIGH_DENSITY_LBA
         # Allow CHD CD sector padding, including per-track alignment.
         return (frames + sum((t.pregap or 0) + (t.postgap or 0) + 8 for t in self.tracks)) * 2448
 
@@ -57,7 +67,11 @@ class Disc:
 
         lines = []
         previous = -1
+        density = None
         for track in self.tracks:
+            if track.density != density:
+                density = track.density
+                lines.append(f"REM {density}")
             if track.file != previous:
                 lines.append(f'FILE "{names[track.file]}" BINARY')
                 previous = track.file
@@ -106,6 +120,7 @@ def _frames(value):
 
 def _cue(lines, reference):
     files, tracks = [], []
+    density = None
     for line in lines:
         key, _, arg = line.partition(" ")
         if "\t" in key:
@@ -113,6 +128,14 @@ def _cue(lines, reference):
             arg = rest[0] if rest else ""
         key, arg = key.upper(), arg.strip()
         if key == "REM":
+            marker = " ".join(arg.upper().split())
+            if marker in GD_DENSITY_MARKERS:
+                if marker == GD_DENSITY_MARKERS[0] and density is None and not tracks:
+                    density = marker
+                elif marker == GD_DENSITY_MARKERS[1] and density == GD_DENSITY_MARKERS[0] and tracks:
+                    density = marker
+                else:
+                    raise UnsafePath("Invalid order of GD-ROM density markers")
             continue
         if key == "FILE":
             match = re.fullmatch(r'(?:"([^"]+)"|([^\s"]+))\s+BINARY', arg, re.I)
@@ -124,7 +147,8 @@ def _cue(lines, reference):
             if (not files or not match or int(match[1]) != len(tracks) + 1
                     or match[2].upper() not in SECTOR_BYTES):
                 raise UnsafePath("Unsupported CUE track number or mode")
-            tracks.append(dict(number=int(match[1]), mode=match[2].upper(), file=len(files) - 1, indexes=[]))
+            tracks.append(dict(number=int(match[1]), mode=match[2].upper(), file=len(files) - 1, indexes=[],
+                               density=density))
         elif key in {"INDEX", "PREGAP", "POSTGAP"} and tracks and tracks[-1]["file"] == len(files) - 1:
             current = tracks[-1]
             if key == "INDEX":
@@ -142,6 +166,8 @@ def _cue(lines, reference):
             raise UnsafePath(f"Unsupported CUE directive: {key}")
     if not tracks or tracks[-1]["file"] != len(files) - 1:
         raise UnsafePath("CUE has no tracks or ends with an unused FILE")
+    if density is not None and tracks[-1]["density"] != GD_DENSITY_MARKERS[1]:
+        raise UnsafePath("GD-ROM CUE requires tracks in both density areas")
     if len({stamp.identity for _, stamp in files}) != len(files):
         raise UnsafePath("Repeated CUE FILE or hard-link alias; declare shared tracks under one FILE")
     for index, (_, stamp) in enumerate(files):

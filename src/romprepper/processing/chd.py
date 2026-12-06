@@ -12,7 +12,7 @@ from pathlib import Path
 from ..dependencies import Availability, UTILITIES, chdman_commands, detect, supports_chd_conversion
 from .cancellation import Cancelled
 from .disc_equivalence import compare_cd
-from .disc_images import EXTENSIONS, Disc, read_disc
+from .disc_images import EXTENSIONS, GD_HIGH_DENSITY_LBA, Disc, read_disc
 from .disc_ownership import Ownership, reserved as _reserved, scan_ownership, source_boundary
 from .files import (
     CHUNK_SIZE, FileStamp, PublishedOutputError, UnsafePath, _filesystem_type, _validate_destination_name,
@@ -336,7 +336,7 @@ def _inspect_chd(directory, name, disc, cancellation):
         logical, map_offset, offset, hunk, unit = struct.unpack_from(">QQQII", header, 32)
         if not 124 <= map_offset < stamp.size or not 0 < logical <= disc.logical_bytes or not hunk or hunk % (unit or 1):
             raise UnsafePath("Invalid CHD size, map or geometry")
-        tags, tracks, visited = [], [], set()
+        tags, tracks, gd_frames, visited = [], [], [], set()
         while offset:
             cancellation.check()
             if offset in visited or len(visited) >= 128 or not 124 <= offset <= stamp.size - 16:
@@ -354,6 +354,8 @@ def _inspect_chd(directory, name, disc, cancellation):
                 if not match or int(match[3]) <= 0:
                     raise UnsafePath("Invalid CHD track metadata")
                 tracks.append((int(match[1]), match[2]))
+                if tag in {b"CHGT", b"CHGD"}:
+                    gd_frames.append(int(match[3]))
             offset = following
     if disc.kind == "DVD":
         if unit != 2048 or tags != [b"DVD "] or logical != disc.logical_bytes:
@@ -361,6 +363,10 @@ def _inspect_chd(directory, name, disc, cancellation):
     elif (unit != 2448 or logical % unit or b"DVD " in tags
           or tracks != [(track.number, TRACK_TYPES[track.mode]) for track in disc.tracks]):
         raise UnsafePath("CHD does not match the planned CD track order and modes")
+    if disc.gd_cue:
+        low_tracks = sum(track.density == disc.tracks[0].density for track in disc.tracks)
+        if len(gd_frames) != len(disc.tracks) or sum(gd_frames[:low_tracks]) != GD_HIGH_DENSITY_LBA:
+            raise UnsafePath("CHD does not preserve the GD-ROM density boundary")
     return stamp
 
 
