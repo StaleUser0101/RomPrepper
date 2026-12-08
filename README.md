@@ -4,13 +4,13 @@
 
 **Prepare. Convert. Organize.**
 
-The release provides an Arch package and a generic Linux archive for x86-64. See the [build and installation guide](BUILD.md).
+The release provides an Arch package and a generic Linux archive for x86-64, with a quick installer and SHA-256 checksums. See the [build and installation guide](BUILD.md).
 
 RomPrepper 2.1.0 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
 
 ## Platform compatibility
 
-CachyOS and Omarchy Edge have verified compatibility. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred. The 2.0.4 final packages passed acceptance on both platforms. Final-package acceptance for 2.1.0 is pending.
+The [2.1.0 final packages](https://github.com/StaleUser0101/RomPrepper/releases/tag/v2.1.0) passed user acceptance on Omarchy Edge and CachyOS. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred.
 
 ## Run from the project directory
 
@@ -223,7 +223,7 @@ Game List Creator, Game Transfer, Extract Files, Convert to CHD, Convert to ISO,
 2. Review the ready games and click **Create M3U**. The tool writes `GameName.m3u` as UTF-8 with one relative path per line in numeric disc order. It then renames the game folder to `GameName.m3u`, which contains the playlist, the disc files and their existing subfolders. The playlist and folder have the same name.
 3. Correct any skipped sets and preview again. Correctly organized games are skipped. Incomplete sets, duplicate labels, conflicting editions, unsupported images or references, and occupied folder destinations are reported in the preview. An existing playlist with different contents requires explicit replacement confirmation.
 
-Supported disc entries are CHD v3–5, CUE, and GDI. Explicit Disc, Disk or CD identifiers can come from filenames or disc subfolders. CUE and GDI checks validate structure and readable, contained track references. CHD playlist checks read headers. The tool leaves disc bytes intact and uses verified playlist publication and a no-overwrite folder rename. A failed or cancelled rename can leave a verified playlist in the original folder. Preview again to retry, and review external playlist or descriptor references before renaming games. Filesystem requirements still apply to protected replacement and safe renaming.
+Supported disc entries are CHD v3–5, CUE, and GDI. Explicit Disc, Disk or CD identifiers can come from filenames or disc subfolders. CUE and GDI checks validate structure and readable, contained track references. CHD playlist checks read headers. The tool leaves disc bytes intact and uses verified playlist publication and a no-overwrite folder rename. A failed or cancelled rename can leave a verified playlist in the original folder. Preview again to retry, and review external playlist or descriptor references before renaming games. The matching folder and playlist names follow the ES-DE convention. Source deletion remains limited to eligible Btrfs sources, and protected replacement remains unavailable on FAT32 and exFAT. Native folder renames on ext4, FAT32 and exFAT were not verified for 2.1.0.
 
 Open the playlist in a frontend or emulator that supports the listed disc formats. [ES-DE user guide](https://gitlab.com/es-de/emulationstation-de/-/blob/master/USERGUIDE.md#multiple-game-files-installation) · [Libretro disc swapping](https://docs.libretro.com/guides/disc-swapping/)
 
