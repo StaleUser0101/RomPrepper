@@ -1,10 +1,12 @@
 """Read-only system extraction plans and verified member-by-member publication."""
 
+import errno
 import json
 import os
 import re
 import tempfile
 from collections import Counter
+from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
 
@@ -12,8 +14,9 @@ from ..dependencies import Availability, UTILITIES, detect
 from ..systems import ArchiveMethod, GameSystem
 from .cancellation import Cancelled
 from .files import (
-    CHUNK_SIZE, FileStamp, UnsafePath, absolute, directory_identity, is_operation_temporary,
-    open_directory, publish_output, regular_reader, snapshot, stream_hash,
+    CHUNK_SIZE, FileStamp, PublishedOutputError, UnsafePath, _filesystem_type,
+    _validate_destination_name, _validate_destination_size, absolute, directory_identity,
+    is_operation_temporary, open_directory, publish_output, snapshot, stamp_at, stream_hash,
 )
 from .game_lists import inspect_output
 from .game_transfer import Candidate, _capacity, _case_check, _directory_parent, conflicting_paths
@@ -104,10 +107,7 @@ class ExtractPlan(Plan):
             for output in item.outputs:
                 needed[output.device] += output.allocated
         device, available, block = self.staging_capacity
-        stage_bytes = _stage_bytes(items, block)
-        if stage_bytes:
-            needed[device] += stage_bytes
-            free[device] = min(free.get(device, available), available)
+        _reserve_staging(items, needed, free, device, available, block)
         return any(size > free[volume] for volume, size in needed.items())
 
     def revalidate(self, cancellation, authorization=None, *, available_dependencies=frozenset()):
@@ -129,7 +129,10 @@ def _archive(source, cancellation, stage=None):
     arguments = archive_worker_command(str(source))
     if stage is not None:
         arguments.append(str(stage))
-    response = run_process(arguments, cancellation, timeout=125, output_limit=8 * 1024**2, check=False)
+    # The worker inherits the pinned staging directory as /proc/self/fd/<fd>.
+    descriptors = () if stage is None else (int(stage.name),)
+    response = run_process(arguments, cancellation, timeout=125, output_limit=8 * 1024**2,
+                           check=False, pass_fds=descriptors)
     if response.returncode or response.truncated:
         raise UnsafePath(response.stderr.strip()[:600] or "Archive reader refused the format or resource limit")
     try:
@@ -198,7 +201,10 @@ def _preferred(path, options):
 
 def _output(source, stamp, path, size, options, cancellation, names, storage, source_directories):
     location = inspect_output(path)
-    if location.identity in source_directories:
+    nested_individual = (options.individual is not None and options.system.method is ArchiveMethod.EXTRACT
+                         and location.anchor != path.parent
+                         and location.anchor in (options.source, options.individual.parent))
+    if location.identity in source_directories and not nested_individual:
         raise UnsafePath("Output directory aliases the source")
     _case_check(path, location.anchor, cancellation, names)
     request = Request(Action.COPY, source, path, size)
@@ -241,7 +247,8 @@ def prepare_extract(options, cancellation, report=lambda _progress: None):
     options = replace(options, source=absolute(options.source), destination=absolute(options.destination),
                       individual=individual)
     root = options.system.destination_under(options.destination)
-    if (options.source.is_relative_to(root) or root.is_relative_to(options.source)
+    nested_allowed = individual is not None and options.system.method is ArchiveMethod.EXTRACT
+    if (options.source.is_relative_to(root) or (not nested_allowed and root.is_relative_to(options.source))
             or any(_reserved(part) for part in options.source.parts)):
         raise UnsafePath("Choose separate source and system destination folders")
     if individual and (not individual.is_relative_to(options.source) or individual.suffix.casefold() not in ARCHIVES
@@ -249,20 +256,13 @@ def prepare_extract(options, cancellation, report=lambda _progress: None):
         raise UnsafePath("Choose a ZIP or 7z archive inside the source folder")
     with open_directory(options.source) as folder:
         identity = directory_identity(folder)
-    if inspect_output(root, directory_only=True).identity == identity:
+    location = inspect_output(root, directory_only=True)
+    if location.identity == identity and not (nested_allowed and location.anchor == options.source):
         raise UnsafePath("Destination aliases the source directory")
     sources, warnings, source_directories = _discover(options, cancellation, report)
     source_directories.add(identity)
     sevenzip = ""
     backend = "ZIP member reader and libarchive 7z decoder"
-    if options.system.method is ArchiveMethod.EXTRACT and any(path.suffix.casefold() in ARCHIVES for path, _ in sources):
-        utility, = detect({"sevenzip": options.sevenzip_path}, cancellation, utilities=(UTILITIES[0],))
-        if utility.status is Availability.AVAILABLE:
-            sevenzip = utility.path
-        backend += (" · Optional 7-Zip integrity check available" if sevenzip else
-                    f" · Optional 7-Zip integrity check unavailable ({utility.status.value})")
-        if utility.version:
-            backend += f" {utility.version}"
     items, names, storage, capacity = [], {}, {}, {}
     for source, stamp in sources:
         cancellation.check()
@@ -294,7 +294,7 @@ def prepare_extract(options, cancellation, report=lambda _progress: None):
             if conflicting_paths(path for path, _ in planned):
                 raise UnsafePath("Conflicting output paths within archive")
             for path, _ in planned:
-                if path.is_relative_to(options.source):
+                if not nested_allowed and path.is_relative_to(options.source):
                     raise UnsafePath("Output would enter the source folder")
             outputs = tuple(_output(source, stamp, path, size, options, cancellation, names, storage, source_directories)
                             for path, size in planned)
@@ -312,6 +312,11 @@ def prepare_extract(options, cancellation, report=lambda _progress: None):
         raise UnsafePath("Choose one source policy")
     if options.move_sources or options.delete_sources:
         items = tuple(_prepare_original(options, item, cancellation) for item in items)
+    if any(item.members and item.original is not None and not item.issue for item in items):
+        utility, = detect({"sevenzip": options.sevenzip_path}, cancellation, utilities=(UTILITIES[0],))
+        if utility.status is Availability.AVAILABLE:
+            sevenzip = utility.path
+            backend += " · Supplemental 7-Zip check before source removal"
     temporary = Path(tempfile.gettempdir())
     with open_directory(temporary) as descriptor:
         stage_device = directory_identity(descriptor)[0]
@@ -322,13 +327,59 @@ def prepare_extract(options, cancellation, report=lambda _progress: None):
                        warnings=warnings, backend=backend, sevenzip=sevenzip)
 
 
-def _stage_bytes(items, block):
-    return max((sum(((item.manifest[i][1] + block - 1) // block) * block for i in item.members)
-                for item in items), default=0)
+def _destination_stage(item):
+    return all(output.device == item.outputs[0].device for output in item.outputs)
 
 
-def _write_member(path, digest, stream, cancellation):
-    with regular_reader(path) as (member, _):
+def _reserve_staging(items, needed, free, temporary_device, available, block):
+    extra = Counter()
+    for item in items:
+        if not item.members:
+            continue
+        if _destination_stage(item):
+            # Staged members become the new files. Protected replacement still uses a copy.
+            device = item.outputs[0].device
+            copies = sum(output.allocated - RECOVERY_RESERVE for output in item.outputs if output.replacement)
+        else:
+            device = temporary_device
+            copies = sum(((item.manifest[i][1] + block - 1) // block) * block for i in item.members)
+            free[device] = min(free.get(device, available), available)
+        extra[device] = max(extra[device], copies)
+    needed.update(extra)
+
+
+@contextmanager
+def _archive_stage(anchor, identity):
+    with open_directory(anchor) as parent:
+        if identity is not None and directory_identity(parent) != identity:
+            raise UnsafePath("Destination ancestor changed before staging")
+        folder = Path(tempfile.mkdtemp(prefix=".romprepper-extract-", dir=f"/proc/self/fd/{parent}"))
+        fd = os.open(folder.name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=parent)
+        stage = Path(f"/proc/self/fd/{fd}")
+        private = False
+        try:
+            metadata = os.fstat(fd)
+            private = metadata.st_uid == os.geteuid() and not metadata.st_mode & 0o022
+            if not private:
+                raise UnsafePath("The destination cannot protect staged output from other writers.")
+            yield fd, stage
+        finally:
+            try:
+                if private:
+                    # The decoder creates only files. Never recursively remove unexpected entries.
+                    for member in stage.iterdir():
+                        os.unlink(member.name, dir_fd=fd)
+                current = os.stat(folder.name, dir_fd=parent, follow_symlinks=False)
+                if (current.st_dev, current.st_ino) == directory_identity(fd):
+                    os.rmdir(folder.name, dir_fd=parent)
+            finally:
+                os.close(fd)
+
+
+def _write_member(directory, name, digest, stream, cancellation):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, "rb") as member:
+        FileStamp.from_stat(os.fstat(member.fileno()))
         while block := member.read(CHUNK_SIZE):
             cancellation.check()
             stream.write(block)
@@ -360,7 +411,6 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
     with open_directory(temporary) as descriptor:
         stage_device = directory_identity(descriptor)[0]
     stage_free, stage_block = _capacity(temporary)
-    stage_bytes = _stage_bytes(rows, stage_block)
     for item in rows:
         cancellation.check()
         if snapshot(item.source) != item.stamp:
@@ -383,9 +433,7 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
         if output.anchor not in storage:
             storage[output.anchor], _ = _capacity(output.anchor)
         free[output.device] = min(free.get(output.device, storage[output.anchor]), storage[output.anchor])
-    if stage_bytes:
-        needed[stage_device] += stage_bytes
-        free[stage_device] = min(free.get(stage_device, stage_free), stage_free)
+    _reserve_staging(rows, needed, free, stage_device, stage_free, stage_block)
     if any(size > free[device] for device, size in needed.items()):
         raise UnsafePath("Insufficient storage for staged and published output")
 
@@ -408,33 +456,53 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
     for number, item in enumerate(rows):
         item_outputs = []
 
-        def publish(stage=None, digests=None):
+        def publish(stage_fd=None, digests=None):
             for index, output in enumerate(item.outputs):
                 cancellation.check()
-                if snapshot(item.source) != item.stamp:
-                    raise UnsafePath("Source changed before publication")
+                _recheck_source(item)
                 current = f"Publishing {output.path.name}"
                 progress(current)
-                available, _ = _capacity(output.anchor)
-                if output.allocated > available:
-                    raise UnsafePath("Insufficient destination storage before publication")
                 parent = _directory_parent(output, cancellation, created)
-                if stage is None:
-                    local = Plan(plan.root, (replace(output.entry, parent_identity=parent),), id=plan.id)
-                    receipt = execute_copy(local, 0, cancellation, authorization=authorization,
-                                           replacement_snapshot=output.replacement)
-                else:
-                    key = str(item.members[index])
-                    member = stage / key
-                    member_stamp = snapshot(member)
-                    if member_stamp is None or member_stamp.size != output.entry.estimated_bytes:
-                        raise UnsafePath("Staged member is missing or has the wrong length")
-                    receipt = publish_output(
-                        output.path, output.entry.destination, parent, cancellation,
-                        lambda stream: _write_member(member, digests[key], stream, cancellation),
-                        replacement=output.replacement is not None, approval=output.replacement,
-                        recheck=lambda: _recheck_source(item), expected_size=member_stamp.size,
-                    )
+                try:
+                    if stage_fd is None:
+                        if output.allocated > _capacity(output.anchor)[0]:
+                            raise UnsafePath("Insufficient destination storage before publication")
+                        local = Plan(plan.root, (replace(output.entry, parent_identity=parent),), id=plan.id)
+                        receipt = execute_copy(local, 0, cancellation, authorization=authorization,
+                                               replacement_snapshot=output.replacement)
+                    else:
+                        key = str(item.members[index])
+                        member_stamp = stamp_at(stage_fd, key)
+                        if member_stamp is None or member_stamp.size != output.entry.estimated_bytes:
+                            raise UnsafePath("Staged member is missing or has the wrong length")
+                        arguments = dict(replacement=output.replacement is not None, approval=output.replacement,
+                                         recheck=lambda: _recheck_source(item), expected_size=member_stamp.size)
+
+                        def copy_member(stream):
+                            _write_member(stage_fd, key, digests[key], stream, cancellation)
+
+                        prepared = None
+                        if not output.replacement and member_stamp.device == parent[0]:
+                            prepared = (stage_fd, key, digests[key])
+                        if prepared is not None:
+                            try:
+                                receipt = publish_output(output.path, None, parent, cancellation, copy_member,
+                                                         prepared=prepared, **arguments)
+                            except OSError as error:
+                                if error.errno != errno.EXDEV:
+                                    raise
+                                prepared = None
+                        if prepared is None:
+                            if output.allocated > _capacity(output.anchor)[0]:
+                                raise UnsafePath("Insufficient destination storage before publication")
+                            receipt = publish_output(output.path, output.entry.destination, parent, cancellation,
+                                                     copy_member, **arguments)
+                except PublishedOutputError as error:
+                    completed.append(str(output.path))
+                    progress(current)
+                    if error.recovery:
+                        recovery.append(str(error.recovery))
+                    raise
                 completed.append(str(output.path))
                 progress(current)
                 if receipt is not None:
@@ -443,7 +511,7 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
                     output_stamp = snapshot(output.path)
                     if output_stamp is None or output_stamp.size != output.entry.estimated_bytes:
                         raise UnsafePath(f"Published output is missing or changed: {output.path}")
-                    digest = item.original.digest if stage is None else digests[key]
+                    digest = item.original.digest if stage_fd is None else digests[key]
                     item_outputs.append(VerifiedOutput(output.path, output_stamp, digest))
 
         try:
@@ -454,22 +522,34 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
                 excluded += len(item.excluded)
                 skipped.extend(f"Excluded TXT: {item.source.name} / {name}" for name in item.excluded)
             if item.members:
-                if _capacity(temporary)[0] < item.expanded:
-                    raise UnsafePath("Insufficient temporary storage")
-                progress(f"Validating and staging {item.source.name}")
-                if plan.sevenzip:
+                for output in item.outputs:
+                    with open_directory(output.anchor) as descriptor:
+                        if directory_identity(descriptor) != output.entry.parent_identity:
+                            raise UnsafePath(f"Destination changed after preview: {output.path}")
+                        filesystem = _filesystem_type(descriptor)
+                        for part in output.path.relative_to(output.anchor).parts:
+                            _validate_destination_name(filesystem, part)
+                        _validate_destination_size(filesystem, output.entry.estimated_bytes)
+                if plan.sevenzip and item.original is not None:
+                    progress(f"Checking archive before source removal: {item.source.name}")
                     run_process(archive_worker_command("--test-tool", plan.sevenzip, str(item.source)),
                                 cancellation, timeout=125)
                     _recheck_source(item)
-                with tempfile.TemporaryDirectory(prefix=".romprepper-extract-", dir=temporary) as folder:
-                    stage = Path(folder)
+                progress(f"Validating and staging {item.source.name}")
+                anchor, identity = temporary, None
+                if _destination_stage(item):
+                    first = item.outputs[0]
+                    anchor, identity = first.anchor, first.entry.parent_identity
+                if _capacity(anchor)[0] < item.expanded:
+                    raise UnsafePath("Insufficient archive staging storage")
+                with _archive_stage(anchor, identity) as (stage_fd, stage):
                     keys = [str(index) for index in item.members]
                     (stage / "manifest.json").write_text(json.dumps({"members": item.manifest, "selected": keys}))
                     digests = _archive(item.source, cancellation, stage)
-                    if set(digests) != set(keys) or {file.name for file in stage.iterdir()} != set(keys) | {"manifest.json"}:
+                    if set(digests) != set(keys) or {member.name for member in stage.iterdir()} != set(keys) | {"manifest.json"}:
                         raise UnsafePath("Unexpected or missing staged archive output")
                     _recheck_source(item)
-                    publish(stage, digests)
+                    publish(stage_fd, digests)
                 extracted += 1
             else:
                 publish()

@@ -131,12 +131,12 @@ def _confirm_replacements(parent, paths):
     listing = _read_only("Affected destination paths", "\n".join(map(str, paths)))
     layout.addWidget(listing)
     buttons = QDialogButtonBox(QDialogButtonBox.StandardButton.Yes | QDialogButtonBox.StandardButton.Cancel)
+    layout.addWidget(buttons)
     cancel = buttons.button(QDialogButtonBox.StandardButton.Cancel)
     cancel.setDefault(True)
     cancel.setFocus()
     buttons.accepted.connect(dialog.accept)
     buttons.rejected.connect(dialog.reject)
-    layout.addWidget(buttons)
     dialog.resize(550, 250)
     return dialog.exec() == QDialog.DialogCode.Accepted
 

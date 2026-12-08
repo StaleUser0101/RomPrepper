@@ -1,6 +1,6 @@
 # Dependencies and redistribution
 
-RomPrepper requires Python 3.11+ and PySide6 6.8+ with Qt 6. The compatibility floor in project metadata is independent of the security requirements for a release. ZIP support uses Python's standard library. libarchive is needed for 7z extraction. 7-Zip is an optional archive integrity checker. CHD and ISO conversion use chdman and bchunk respectively.
+RomPrepper requires Python 3.11+ and PySide6 6.8+ with Qt 6. The compatibility floor in project metadata is independent of the security requirements for a release. ZIP support uses Python's standard library. libarchive is needed for 7z extraction. 7-Zip is an optional supplemental integrity checker for eligible source removal. CHD and ISO conversion use chdman and bchunk respectively.
 
 ## Release dependency selection
 

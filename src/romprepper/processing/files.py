@@ -294,9 +294,65 @@ def free_bytes(descriptor):
     return info.f_bavail * info.f_frsize
 
 
-def publish_output(path, expected, parent_identity, cancellation, write, *, replacement=False, recheck=None, approval=None, expected_size=None):
-    """Write an owned temporary file, then publish a fully written output."""
+@contextmanager
+def _prepared_output(directory, name, digest, cancellation, filesystem, expected_size):
+    fd = os.open(name, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK, dir_fd=directory)
+    with os.fdopen(fd, "rb") as stream:
+        metadata = os.fstat(stream.fileno())
+        written = FileStamp.from_stat(metadata)
+        if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o022 or written.links != 1:
+            raise UnsafePath("The destination cannot protect staged output from other writers.")
+        if written.size != expected_size:
+            raise UnsafePath("Staged member has the wrong length")
+        _validate_destination_size(filesystem, written.size)
+        if stream_hash(stream, cancellation) != digest:
+            raise UnsafePath("Staged archive member failed SHA-256 verification")
+        os.fsync(stream.fileno())
+        if FileStamp.from_stat(os.fstat(stream.fileno())) != written:
+            raise UnsafePath("Temporary output changed during verification or synchronization")
+        yield directory, name, written
+
+
+@contextmanager
+def _written_output(directory, filesystem, write):
+    name = f".romprepper-{secrets.token_hex(16)}.tmp"
+    flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
+    temporary = os.open(name, flags, 0o600, dir_fd=directory)
+    metadata = os.fstat(temporary)
+    owned = (metadata.st_dev, metadata.st_ino)
+    try:
+        with os.fdopen(temporary, "w+b") as stream:
+            if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o022:
+                raise UnsafePath("The destination cannot protect staged output from other writers. "
+                                 "Use a destination mounted with your ownership and without group or other write access.")
+            try:
+                write(stream)
+                stream.flush()
+            except OSError as error:
+                if error.errno == errno.EFBIG and filesystem == MSDOS_SUPER_MAGIC:
+                    raise UnsafePath("The staged output exceeds the destination FAT file size limit. "
+                                     "Choose another destination.") from error
+                raise
+            written = FileStamp.from_stat(os.fstat(stream.fileno()))
+            _validate_destination_size(filesystem, written.size)
+            os.fsync(stream.fileno())
+            if FileStamp.from_stat(os.fstat(stream.fileno())) != written:
+                raise UnsafePath("Temporary output changed during synchronization")
+        yield directory, name, written
+    finally:
+        try:
+            remaining = os.stat(name, dir_fd=directory, follow_symlinks=False)
+            if (remaining.st_dev, remaining.st_ino) == owned:
+                os.unlink(name, dir_fd=directory)
+        except FileNotFoundError:
+            pass
+
+
+def publish_output(path, expected, parent_identity, cancellation, write, *, replacement=False, recheck=None, approval=None, expected_size=None, prepared=None):
+    """Publish an owned temporary file or a verified, pre-staged new output."""
     path = absolute(path)
+    if prepared is not None and expected is not None:
+        raise ValueError("Prepared publication requires a new destination")
     if expected is not None and not replacement:
         raise FileExistsError("Replacement requires explicit authorization")
     if expected is not None:
@@ -315,29 +371,9 @@ def publish_output(path, expected, parent_identity, cancellation, write, *, repl
         _validate_destination_size(filesystem, expected_size)
         if expected is not None:
             check_replacement_capabilities(directory, cancellation)
-        name = f".romprepper-{secrets.token_hex(16)}.tmp"
-        flags = os.O_RDWR | os.O_CREAT | os.O_EXCL | os.O_NOFOLLOW
-        temporary = os.open(name, flags, 0o600, dir_fd=directory)
-        metadata = os.fstat(temporary)
-        owned = (metadata.st_dev, metadata.st_ino)
-        try:
-            with os.fdopen(temporary, "w+b") as stream:
-                if metadata.st_uid != os.geteuid() or metadata.st_mode & 0o022:
-                    raise UnsafePath("The destination cannot protect staged output from other writers. "
-                                     "Use a destination mounted with your ownership and without group or other write access.")
-                try:
-                    write(stream)
-                    stream.flush()
-                except OSError as error:
-                    if error.errno == errno.EFBIG and filesystem == MSDOS_SUPER_MAGIC:
-                        raise UnsafePath("The staged output exceeds the destination FAT file size limit. "
-                                         "Choose another destination.") from error
-                    raise
-                written = FileStamp.from_stat(os.fstat(stream.fileno()))
-                _validate_destination_size(filesystem, written.size)
-                os.fsync(stream.fileno())
-                if FileStamp.from_stat(os.fstat(stream.fileno())) != written:
-                    raise UnsafePath("Temporary output changed during synchronization")
+        staging = (_written_output(directory, filesystem, write) if prepared is None else
+                   _prepared_output(*prepared, cancellation, filesystem, expected_size))
+        with staging as (stage_directory, name, written):
             cancellation.check()
             with open_directory(path.parent) as current:
                 if directory_identity(current) != parent_identity:
@@ -345,26 +381,26 @@ def publish_output(path, expected, parent_identity, cancellation, write, *, repl
                 _sync_destination(current)
                 if recheck is not None:
                     recheck()
-                staged = stamp_at(directory, name)
+                staged = stamp_at(stage_directory, name)
                 if staged != written:
                     raise UnsafePath("Temporary output changed before publication")
                 cancellation.check()
                 if stamp_at(current, path.name) != expected:
                     raise UnsafePath("Destination changed during the operation")
                 if expected is None:
-                    _publish_new(directory, name, current, path.name, cancellation)
+                    _publish_new(stage_directory, name, current, path.name, cancellation)
                     # Publication committed. A late cancel must leave the complete file in place.
+                    try:
+                        if prepared is not None and stamp_at(stage_directory, name) is not None:
+                            # Linking adds a reference. Drop it before callers capture the published stamp.
+                            os.unlink(name, dir_fd=stage_directory)
+                    except OSError as error:
+                        raise PublishedOutputError(f"Output was published to {path}, but staging cleanup "
+                                                   f"failed: {error}") from error
                     try:
                         _sync_destination(current)
                     except OSError as error:
                         raise PublishedOutputError(f"Output was published to {path}, but its directory "
-                                         f"could not be synced: {error}") from error
+                                                   f"could not be synced: {error}") from error
                 else:
                     return protected_replace(path, current, name, staged, approval, cancellation)
-        finally:
-            try:
-                remaining = os.stat(name, dir_fd=directory, follow_symlinks=False)
-                if (remaining.st_dev, remaining.st_ino) == owned:
-                    os.unlink(name, dir_fd=directory)
-            except FileNotFoundError:
-                pass

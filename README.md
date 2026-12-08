@@ -6,11 +6,11 @@
 
 The release provides an Arch package and a generic Linux archive for x86-64. See the [build and installation guide](BUILD.md).
 
-RomPrepper 2.0.3 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
+RomPrepper 2.0.4 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
 
 ## Platform compatibility
 
-CachyOS and Omarchy Edge have verified compatibility. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred. Final-package acceptance for 2.0.3 is pending.
+CachyOS and Omarchy Edge have verified compatibility. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred. Final-package acceptance for 2.0.4 is pending.
 
 ## Run from the project directory
 
@@ -179,7 +179,7 @@ Progress and cancellation are inline while work runs. A result dialog shows comp
 
 During processing, the progress panel appears between Inputs and output and Options, as in CHD and ISO conversion. It shows the current archive or output file, elapsed time, and verified output files published out of the selected total. Use **Cancel operation** to stop remaining work.
 
-Choose a game system, source folder, and destination root. Select one ZIP or 7z directly, or select individual files from **Preview Files**. The saved system definition determines the destination subfolder and whether to extract or copy archives intact. Paths and preferred formats are shown beneath the inputs. **Preview details** exposes full paths, planning warnings, member names, and storage. **Process Files** runs the eligible checked rows.
+Choose a game system, source folder, and destination root. Select one ZIP or 7z directly, or select individual files from **Preview Files**. The saved system definition determines the destination subfolder and whether to extract or copy archives intact. Paths and preferred formats are shown beneath the inputs. **Preview details** exposes full paths, planning warnings, member names, and storage. **Process Files** runs the eligible checked rows. An individual archive can extract to a system destination nested under the source folder. Directory scans require separate source and system destination trees.
 
 Extraction preserves folder structure by default and excludes only TXT members of newly extracted archives. A missing preferred format is a warning. Other validated archive files remain eligible. Loose copies match the system's preferred extensions, or match all regular files when the settings are blank and loose copying is enabled. Intact arcade copies are byte-verified and keep the original archives. Nested archives are carried as ordinary files without recursive extraction. Explicit empty directory entries are validated but publication creates only directories required by files.
 
@@ -187,11 +187,11 @@ ZIP extraction uses Python's standard-library `zipfile` and the decompression me
 
 7z extraction uses an external libarchive providing `libarchive.so.13`. Python's standard library follows the Python license terms. Libarchive primarily uses the two-clause BSD license with file-specific terms. 7-Zip primarily uses LGPL terms with BSD and unRAR terms for some components. The project bundles neither binary. [Python licensing](https://docs.python.org/3/license.html) · [Libarchive licensing](https://github.com/libarchive/libarchive/blob/master/COPYING) · [7-Zip licensing](https://www.7-zip.org/license.txt)
 
-Settings labels 7-Zip as an optional ZIP and 7z integrity checker. When a capable executable is available, it runs a supplemental, read-only integrity test against the open source descriptor before staging. It is optional even during extraction and cannot substitute for libarchive. The Arch package is `7zip`, or the standalone executable can be selected in Dependencies. `bsdtar` is used to create test fixtures and is not used for production extraction.
+The decoder checks ZIP and 7z payloads during extraction, including excluded TXT files whose bytes are discarded. When an archive qualifies for requested source removal, a configured, compatible 7-Zip adds a supplemental integrity check. 7z extraction requires libarchive. The Arch package for the optional checker is `7zip`.
 
 The archive worker reads metadata first and accepts only regular files and directories. It refuses traversal, ambiguous path syntax, links, special files, encryption, duplicate and case-conflicting names, and unsafe sizes. It uses a separate process with 512 MiB address-space, 90-second CPU, and 125-second wall-time bounds. Limits are 4,096 members, 8 GiB per file, and 16 GiB declared expansion per archive. Selected content is streamed into private staged files identified by numeric member index. Archive names are never passed to an extraction command or used as staging filesystem names. Member size and decoder integrity are checked, and the publisher independently checks SHA-256. These controls constrain archive-controlled paths and resource use. The native codec runs with the user's privileges.
 
-Protected replacement requires confirmation of exact eligible paths and uses the [recovery workflow](#recover-a-replaced-file). If any planned member of an archive is protected, processing for that archive is blocked in the preview. Processing stages all selected members of an archive before publishing each file individually. A later failure or cancellation can leave already verified outputs published with an incomplete result. Source archives stay in place by default.
+Protected replacement requires confirmation of exact eligible paths and uses the [recovery workflow](#recover-a-replaced-file). If any planned member of an archive is protected, processing for that archive is blocked in the preview. Processing stages all selected members before publication. On a single destination filesystem, new files reuse their verified staged data through a hard link or exclusive rename. Protected replacement and publication across mount boundaries use a verified copy. A later failure or cancellation can leave already verified outputs published with an incomplete result. Source archives stay in place by default.
 
 ### Permanently delete verified source archives
 

@@ -160,6 +160,7 @@ def read_archive(source, stage=None):
     total = 0
     directory_spelling, seen, manifest = {}, {}, []
     expected = None if stage is None else json.loads((stage / "manifest.json").read_text())
+    selected = set() if expected is None else set(expected["selected"])
     digests = {}
     reader = _zip if source.suffix.casefold() == ".zip" else _seven
     from .files import regular_reader
@@ -191,7 +192,15 @@ def read_archive(source, stage=None):
                 continue
             if index >= len(expected["members"]) or record != expected["members"][index]:
                 raise ValueError("Archive manifest changed after preview")
-            if str(index) not in expected["selected"]:
+            if str(index) not in selected:
+                if not directory:
+                    actual = 0
+                    for block in read():
+                        actual += len(block)
+                        if actual > size:
+                            raise ValueError("Archive member exceeds its declared size")
+                    if actual != size:
+                        raise ValueError("Truncated archive member")
                 continue
             digest = hashlib.sha256()
             actual = 0
@@ -211,6 +220,7 @@ def read_archive(source, stage=None):
 
 
 def main():
+    os.umask(0o077)
     resource.setrlimit(resource.RLIMIT_AS, (512 * 1024**2, 512 * 1024**2))
     resource.setrlimit(resource.RLIMIT_CPU, (90, 90))
     resource.setrlimit(resource.RLIMIT_FSIZE, (MAX_FILE + BLOCK, MAX_FILE + BLOCK))

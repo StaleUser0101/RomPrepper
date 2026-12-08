@@ -4,6 +4,13 @@
 
 - Preserved the local Rom Processor v1.3 baseline, including its original icon and INI. The legacy application behavior and displayed version remain preserved.
 
+## RomPrepper 2.0.4
+
+- Check archive integrity during ordinary ZIP and 7z extraction and retain the optional supplemental check for eligible source removal.
+- Stage archive members on the destination filesystem and publish verified new files without copying where supported. Count verified outputs as they publish.
+- Allow nested destinations for individual archive extraction and retain directory-scan overlap protection.
+- Restore initial keyboard focus and the default action to Cancel in the Game Transfer replacement dialog.
+
 ## RomPrepper 2.0.3
 
 - Preserved Dreamcast GD-ROM density markers in staged CUE files and checked the high-density boundary before publishing CHDs.

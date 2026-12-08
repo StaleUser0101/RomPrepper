@@ -59,7 +59,7 @@ def _stop(process):
     process.wait()
 
 
-def run_process(arguments, cancellation, *, timeout=None, output_limit=65536, check=True, cwd=None, on_line=None, backspace_updates=False):
+def run_process(arguments, cancellation, *, timeout=None, output_limit=65536, check=True, cwd=None, on_line=None, backspace_updates=False, pass_fds=()):
     if (not isinstance(arguments, (list, tuple)) or not arguments
             or any(not isinstance(arg, str) or "\0" in arg for arg in arguments)
             or not Path(arguments[0]).is_absolute()):
@@ -69,7 +69,7 @@ def run_process(arguments, cancellation, *, timeout=None, output_limit=65536, ch
     cancellation.check()
     try:
         process = subprocess.Popen(arguments, stdin=subprocess.DEVNULL, stdout=subprocess.PIPE,
-                                   stderr=subprocess.PIPE, start_new_session=True, cwd=cwd)
+                                   stderr=subprocess.PIPE, start_new_session=True, cwd=cwd, pass_fds=pass_fds)
     except OSError as error:
         raise ProcessFailure(f"Unable to launch utility: {error.strerror}") from error
 
