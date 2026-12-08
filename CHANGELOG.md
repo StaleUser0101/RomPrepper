@@ -4,6 +4,12 @@
 
 - Preserved the local Rom Processor v1.3 baseline, including its original icon and INI. The legacy application behavior and displayed version remain preserved.
 
+## RomPrepper 2.1.0
+
+- Organize single-disc CHD outputs in the system folder and numbered multi-disc outputs in game folders, with classifications and conflicts in the preview.
+- Require a complete eligible multi-disc selection for verified source deletion and remove associated source folders only when empty.
+- Create numerically ordered M3U playlists for individual game folders or a system of game folders. Rename each ready game to its playlist name with no-overwrite protection and skip already organized or unresolved games.
+
 ## RomPrepper 2.0.4
 
 - Check archive integrity during ordinary ZIP and 7z extraction and retain the optional supplemental check for eligible source removal.

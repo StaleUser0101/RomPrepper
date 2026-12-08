@@ -66,7 +66,7 @@ class DiscPreviewModel(QAbstractTableModel):
             return Qt.CheckState.Checked if index.row() in self.selected else Qt.CheckState.Unchecked
         if role == Qt.ItemDataRole.ToolTipRole:
             destinations = (str(path) for path, _ in self.outputs(item) if path is not None)
-            return "\n".join(filter(None, (str(item.path), item.issue, *destinations)))
+            return "\n".join(filter(None, (str(item.path), getattr(item, "classification", ""), item.issue, *destinations)))
         if role in (Qt.ItemDataRole.DisplayRole, Qt.ItemDataRole.AccessibleTextRole):
             issue = item.issue.casefold()
             if issue.startswith("protected"):
@@ -110,13 +110,15 @@ class DiscConversionForm(ToolForm):
         self.path("source", "Source folder")
         self.path("disc", "Individual image", file_filter=file_filter,
                   hint="Optional. Overrides folder scanning.")
-        self.destination_mode = self.choices("Destination", "Alongside source", "Custom folder")
+        default_destination = "Source system folder" if key == "chd" else "Alongside source"
+        self.destination_mode = self.choices("Destination", default_destination, "Custom folder")
         self.path("destination", "Custom folder")
         self._format_inputs()
         self.resolved = label("", "muted", wrap=True)
         self.form.addRow(self.resolved)
         self.recursive = self.option("Scan subfolders", True)
-        self.preserve = self.option("Preserve folders", True)
+        if key == "iso":
+            self.preserve = self.option("Preserve folders", True)
         self._format_options()
         self.verify = self.option("Verify converted images", True)
         self.replace = self.option("Replace existing files")
@@ -223,10 +225,13 @@ class DiscConversionForm(ToolForm):
         individual = bool(self.paths["disc"].value())
         self.recursive.setEnabled(not busy and not individual)
         self.recursive.setToolTip("Individual selection overrides folder scanning.")
-        self.preserve.setEnabled(not busy and custom)
-        self.preserve.setToolTip("Applies when using a custom destination.")
+        if self.format_name == "ISO":
+            self.preserve.setEnabled(not busy and custom)
+            self.preserve.setToolTip("Applies when using a custom destination.")
         destination = self.paths["destination"].value() if custom else ""
-        self.resolved.setText("Output beside each disc image." if not custom else
+        default = ("Single discs go to the system folder. Multi-disc sets get game folders."
+                   if self.format_name == "CHD" else "Output beside each disc image.")
+        self.resolved.setText(default if not custom else
                               "Output to the selected custom folder." if destination else "Choose a custom output folder.")
         self.resolved.setToolTip(destination or self.resolved.text())
         try:
@@ -368,7 +373,7 @@ class ChdForm(DiscConversionForm):
             rows.append(f"chdman {plan.tool.version or 'version unknown'}: {plan.tool.path}")
         if index.isValid():
             item = plan.candidates[index.row()]
-            rows.extend((f"Source: {item.path}", item.issue,
+            rows.extend((f"Source: {item.path}", item.issue, item.classification,
                          f"Destination: {item.output}" if item.output else "",
                          item.disc.rationale if item.disc else "",
                          f"Required working space: {_size(item.storage)}" if item.storage else ""))
@@ -393,7 +398,7 @@ class ChdForm(DiscConversionForm):
         return ChdOptions(
             source_boundary(source, individual), individual,
             absolute(destination) if self.destination_mode.currentIndex() else None,
-            self.media.currentText(), self.recursive.isChecked(), self.preserve.isChecked(),
+            self.media.currentText(), self.recursive.isChecked(),
             self.verify.isChecked(), self.replace.isChecked(),
             self.store.preferences.executable_paths.get("chdman", "") if hasattr(self, "store") else "",
             delete_sources=self.delete_sources.isChecked(),

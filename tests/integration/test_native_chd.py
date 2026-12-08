@@ -9,6 +9,9 @@ from pathlib import Path
 from chd_fixtures import make_fixtures
 from romprepper.processing.cancellation import Cancellation
 from romprepper.processing.chd import ChdOptions, execute_chd, prepare_chd
+from romprepper.processing.library_playlists import execute_library_playlists, prepare_library_playlists
+from romprepper.processing.files import _filesystem_type, open_directory
+from romprepper.processing.source_recovery import BTRFS_SUPER_MAGIC
 from romprepper.processing.disc_images import SECTOR_BYTES, read_disc
 from romprepper.processing.files import snapshot
 from romprepper.processing.operations import State
@@ -32,6 +35,51 @@ def track_contents(disc):
 
 
 class NativeChdTests(unittest.TestCase):
+    @unittest.skipUnless(shutil.which("chdman"), "Install chdman to run native CHD integration")
+    def test_convert_complete_game_remove_empty_source_folders_and_organize_playlist(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            root = Path(temporary) / "System"
+            root.mkdir()
+            with open_directory(root) as handle:
+                if _filesystem_type(handle) != BTRFS_SUPER_MAGIC:
+                    self.skipTest("Set TMPDIR to a disposable directory on Btrfs")
+            source = root / "Game (USA) (Rev 1)"
+            originals = []
+            for n in (1, 2):
+                folder = source / f"Disc {n}"
+                folder.mkdir(parents=True)
+                cue = folder / "source.cue"
+                track = folder / "Track 01.bin"
+                cue.write_text('FILE "Track 01.bin" BINARY\nTRACK 01 MODE1/2352\nINDEX 01 00:00:00\n')
+                track.write_bytes(bytes([n]) * (2352 * 128))
+                originals.extend((cue, track))
+            keep = source / "Disc 2" / "artwork.png"
+            keep.write_bytes(b"fixture artwork")
+            unrelated = root / "Unrelated"
+            unrelated.mkdir()
+            token = Cancellation()
+            plan = prepare_chd(ChdOptions(root, delete_sources=True), token)
+            self.assertEqual(plan.initial_selection, {0, 1}, plan.candidates)
+            self.assertFalse(plan.deletion_approval({0}).originals)
+            approval = plan.deletion_approval({0, 1})
+            result = execute_chd(plan, {0, 1}, token, lambda _: None, deletion=approval)
+            self.assertEqual(result.state, State.COMPLETED, result)
+            self.assertEqual(set(result.deleted_sources), set(map(str, originals)))
+            self.assertFalse((source / "Disc 1").exists())
+            self.assertEqual(keep.read_bytes(), b"fixture artwork")
+            self.assertTrue(root.is_dir() and unrelated.is_dir())
+            plan = prepare_library_playlists(root, token)
+            result = execute_library_playlists(plan, token, lambda _: None)
+            self.assertEqual(result.state, State.COMPLETED, result)
+            playlist = Path(result.completed[0])
+            self.assertEqual(playlist.name, playlist.parent.name)
+            self.assertEqual(playlist.read_text().splitlines(),
+                             [f"Game (USA) (Rev 1) (Disc {n}).chd" for n in (1, 2)])
+            for entry in playlist.read_text().splitlines():
+                subprocess.run(["chdman", "verify", "-i", str(playlist.parent / entry)],
+                               check=True, capture_output=True, timeout=60)
+            self.assertFalse(prepare_library_playlists(root, token).ready)
+
     @unittest.skipUnless(shutil.which("chdman"), "Install chdman to run native CHD integration")
     def test_dreamcast_cue_matches_legacy_gdrom(self):
         executable = shutil.which("chdman")

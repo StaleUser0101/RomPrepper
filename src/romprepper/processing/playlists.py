@@ -10,6 +10,7 @@ from uuid import uuid4
 
 from .disc_images import _frames, _lines, _reference
 from .disc_ownership import reserved
+from .disc_sets import disc_identity, disc_tags
 from .files import (
     FileStamp, PublishedOutputError, UnsafePath, _filesystem_type, _validate_destination_name,
     absolute, directory_identity, free_bytes, open_directory, publish_output, regular_reader,
@@ -21,35 +22,8 @@ from .plans import Plan
 from .replacement import RECOVERY_RESERVE, Replacement, capture_replacement
 
 FORMATS = {".chd", ".cue", ".gdi"}
-DISC_TAG = re.compile(
-    r"(?<!\w)(?:disc|disk|cd)[ ._-]*([0-9]{1,3}|[a-z])(?![\w])", re.I | re.ASCII
-)
 CUE_MODES = {"AUDIO", "CDG", "MODE1/2048", "MODE1/2352", "MODE2/2048",
              "MODE2/2324", "MODE2/2336", "MODE2/2352", "CDI/2336", "CDI/2352"}
-
-
-def _disc_tags(stem):
-    return [match for match in DISC_TAG.finditer(stem) if match[1].isdigit()
-            or stem[match.end():].lstrip().startswith((")", "]"))]
-
-
-def disc_identity(stem):
-    # Keep edition and region punctuation. Only remove an explicit disc marker.
-    matches = _disc_tags(stem)
-    base, number = stem, None
-    if len(matches) == 1:
-        match = matches[0]
-        start, end = match.span()
-        left, right = base[:start].rstrip(), base[end:].lstrip()
-        if left and right and (left[-1], right[0]) in {("(", ")"), ("[", "]")}:
-            base = left[:-1] + right[1:]
-        else:
-            base = left.rstrip(" ._-") + " " + right.lstrip(" ._-")
-        if match[1].isdigit():
-            number = int(match[1]) or None
-    identity = " ".join(unicodedata.normalize("NFC", base).casefold().split())
-    # An empty title is insufficient for automatic grouping.
-    return identity, number
 
 
 def playlist_name(root, custom):
@@ -179,7 +153,7 @@ class DiscEntry:
     def slot(self):
         if self.number is not None:
             return self.number
-        tags = _disc_tags(Path(self.name).stem)
+        tags = disc_tags(Path(self.name).stem)
         return tags[0][1].casefold() if len(tags) == 1 and tags[0][1].isalpha() else None
 
 
@@ -220,7 +194,7 @@ class PlaylistPlan(Plan):
             return "An unlabelled entry could duplicate another disc. Select identifiable discs from one game."
         if len(set(slots)) != len(slots):
             return "Select only one representation of each disc."
-        stems = {unicodedata.normalize("NFC", Path(entry.name).stem).casefold() for entry in self.selected}
+        stems = {unicodedata.normalize("NFC", Path(entry.name).with_suffix("").as_posix()).casefold() for entry in self.selected}
         if len(stems) != len(self.selected):
             return "Select only one representation of each disc."
         return ""

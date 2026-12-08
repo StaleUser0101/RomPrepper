@@ -1,10 +1,12 @@
 """CHD planning, contained conversion, verification and safe publication."""
 
+import errno
 import os
 import re
+import stat
 import struct
 import tempfile
-from collections import Counter
+from collections import Counter, defaultdict
 from contextlib import contextmanager
 from dataclasses import dataclass, replace
 from pathlib import Path
@@ -12,6 +14,7 @@ from pathlib import Path
 from ..dependencies import Availability, UTILITIES, chdman_commands, detect, supports_chd_conversion
 from .cancellation import Cancelled
 from .disc_equivalence import compare_cd
+from .disc_sets import disc_label, set_issue
 from .disc_images import EXTENSIONS, GD_HIGH_DENSITY_LBA, Disc, read_disc
 from .disc_ownership import Ownership, reserved as _reserved, scan_ownership, source_boundary
 from .files import (
@@ -42,7 +45,6 @@ class ChdOptions:
     destination: Path | None = None
     media: str = "Automatic"
     recursive: bool = True
-    preserve: bool = True
     verify: bool = True
     replace_existing: bool = False
     executable: str = ""
@@ -71,6 +73,8 @@ class ChdCandidate:
     shared: tuple[Path, ...] = ()
     originals: tuple[Original, ...] = ()
     deletion_issue: str = ""
+    classification: str = ""
+    group: tuple[Path, ...] = ()
 
     @property
     def inputs(self):
@@ -87,6 +91,7 @@ class ChdPlan(Plan):
     source_identity: tuple[int, int]
     warnings: tuple[str, ...] = ()
     ownership: Ownership | None = None
+    discovered: tuple[Path, ...] = ()
 
     @property
     def initial_selection(self):
@@ -96,7 +101,9 @@ class ChdPlan(Plan):
         selection = tuple(sorted(set(indices)))
         if not set(selection) <= self.initial_selection:
             raise UnsafePath("Select ready images before confirming source deletion")
-        originals = tuple(original for index in selection for original in self.candidates[index].originals)
+        chosen = {self.candidates[index].path for index in selection if self.candidates[index].originals}
+        originals = tuple(original for index in selection if chosen.issuperset(self.candidates[index].group)
+                          for original in self.candidates[index].originals)
         return DeletionApproval(self.id, selection, originals)
 
     def revalidate(self, cancellation, authorization=None, *, available_dependencies=frozenset()):
@@ -173,12 +180,21 @@ def _staging_bytes(disc, verify, delete=False):
     return source + 256 * 1024 + 2 * bound + (disc.logical_bytes if verify and (disc.kind == "DVD" or delete) else 0), bound
 
 
-def _locate_output(options, item, names, cancellation):
-    relative = item.path.relative_to(options.source)
-    if options.destination is None:
-        path = item.path.with_suffix(".chd")
-    else:
-        path = options.destination / ((relative if options.preserve else Path(relative.name)).with_suffix(".chd"))
+def _game_output_folder(root, title):
+    organized = root / f"{title}.m3u"
+    try:
+        with open_directory(root) as parent:
+            candidate = os.stat(organized.name, dir_fd=parent, follow_symlinks=False)
+            if stat.S_ISDIR(candidate.st_mode):
+                with open_directory(organized) as directory:
+                    if stamp_at(directory, organized.name) is not None:
+                        return organized
+    except FileNotFoundError:
+        pass
+    return root / title
+
+
+def _locate_output(options, item, path, names, cancellation):
     location = inspect_output(path)
     _case_check(path, location.anchor, cancellation, names)
     storage, bound = _staging_bytes(item.disc, options.verify or location.existing is not None, options.delete_sources)
@@ -209,13 +225,41 @@ def prepare_chd(options, cancellation, report=lambda _: None):
                                or any(_reserved(part) for part in options.individual.parts)):
         raise UnsafePath("Choose an individual CUE, GDI or ISO inside the source folder")
     tool = probe_chdman(options.executable, cancellation)
-    discovered, warnings = _discover(options.source, options.recursive, cancellation)
+    discovered, warnings = _discover(options.source, options.recursive or bool(options.individual)
+                                     or options.delete_sources, cancellation)
+    ownership = scan_ownership(options.source, cancellation) if (
+        options.delete_sources or any(path.suffix.casefold() == ".iso" for path in discovered)
+        and any(path.suffix.casefold() in {".cue", ".gdi"} for path in discovered)) else None
+    tracks = {track: stamp for _, _, inputs in ownership.descriptors for track, stamp in inputs} if ownership else {}
+    track_paths = set(tracks)
+    if tracks:
+        identities = {stamp.identity for stamp in tracks.values()}
+        for path in discovered:
+            cancellation.check()
+            if path.suffix.casefold() == ".iso" and path not in track_paths:
+                try:
+                    stamp = snapshot(path)
+                except (OSError, UnsafePath):
+                    continue
+                if stamp is not None and stamp.identity in identities:
+                    track_paths.add(path)
+    labels = {path: disc_label(options.source, path) for path in discovered if path not in track_paths}
+    groups = defaultdict(list)
+    for path, label in labels.items():
+        groups[label.key].append(path)
+    group_issues = {key: set_issue([labels[path] for path in group]) for key, group in groups.items()}
     candidates, names, references = [], {}, {}
     if options.individual and options.individual not in discovered:
         discovered.append(options.individual)
     for path in discovered:
         cancellation.check()
-        selected = options.individual is None or path == options.individual
+        selected = (path == options.individual if options.individual else
+                    options.recursive or path.parent == options.source)
+        if path in track_paths:
+            if path == options.individual:
+                candidates.append(ChdCandidate(path, shared=(path,),
+                                               issue="This file is a shared track referenced by a disc descriptor"))
+            continue
         item = ChdCandidate(path)
         try:
             report(Progress(f"Inspecting {path.name}", estimate_remaining=False, immediate=True))
@@ -238,8 +282,28 @@ def prepare_chd(options, cancellation, report=lambda _: None):
             if not selected:
                 continue
             item = replace(item, disc=disc)
-            path_out, location, storage = _locate_output(options, item, names, cancellation)
+            label = labels[path]
+            group = tuple(groups.get(label.key, (path,)))
+            issue = group_issues[label.key]
+            root = options.destination or options.source
+            if label.number and label.total != 1:
+                title = labels[group[0]].title if group[0] in labels else label.title
+                if _reserved(title) or title in {".", ".."}:
+                    raise UnsafePath("Unsafe game folder name")
+                filename = f"{title} (Disc {label.number}).chd"
+                folder = _game_output_folder(root, title)
+                if folder != root / title and inspect_output(root / title / filename).existing is not None:
+                    raise UnsafePath("Conflicting CHDs in both game folder layouts")
+                path_out = folder / filename
+                classification = f"Multi-disc · {title} · Disc {label.number}"
+            else:
+                path_out = root / path.with_suffix(".chd").name
+                classification = "Single disc"
+            item = replace(item, classification=classification, group=group)
+            path_out, location, storage = _locate_output(options, item, path_out, names, cancellation)
             item = replace(item, output=path_out, location=location, storage=storage)
+            if issue:
+                raise UnsafePath(issue)
             existing = location.existing
             if existing:
                 if existing.identity in {s.identity for _, s in item.inputs}:
@@ -263,27 +327,27 @@ def prepare_chd(options, cancellation, report=lambda _: None):
     aliases = Counter(item.stamp.identity for item in candidates if item.stamp is not None)
     candidates = tuple(replace(
         item, shared=tuple(path for path, stamp in item.disc.files if len(references[stamp.identity]) > 1)
-        if item.disc else (),
+        if item.disc else item.shared,
         issue="Conflicting CHD destinations" if item.output and tuple(p.casefold() for p in item.output.parts) in conflicts
         else "Repeated disc image inode in discovery" if item.stamp and aliases[item.stamp.identity] > 1
         else item.issue,
     ) for item in candidates)
-    ownership = None
     if options.delete_sources:
-        report(Progress("Scanning disc ownership boundary", estimate_remaining=False, immediate=True))
-        ownership = scan_ownership(options.source, cancellation)
         candidates = tuple(_deletion_candidate(options, tool, ownership, item, cancellation)
                            for item in candidates)
     entries = tuple(Entry(Request(Action.COPY, item.path, item.output), item.stamp,
                           item.location.existing, item.location.identity)
                     for item in candidates if item.output is not None)
     return ChdPlan(root=options.destination or options.source, entries=entries, options=options,
-                   candidates=candidates, tool=tool, source_identity=identity, warnings=tuple(warnings), ownership=ownership)
+                   candidates=candidates, tool=tool, source_identity=identity, warnings=tuple(warnings),
+                   ownership=ownership if options.delete_sources else None, discovered=tuple(discovered))
 
 
 def _deletion_candidate(options, tool, ownership, item, cancellation):
     if item.issue:
         return replace(item, deletion_issue=item.issue)
+    if options.individual and len(item.group) > 1:
+        return replace(item, deletion_issue="Select the complete game set from the source system folder")
     if not options.verify:
         return replace(item, deletion_issue="Enable Verify converted images before requesting deletion")
     command = "extractdvd" if item.disc.kind == "DVD" else "extractcd"
@@ -532,11 +596,38 @@ def _convert(plan, item, cancellation, report, created):
                 os.close(stage_fd)
 
 
+def _remove_empty_source_folders(plan, removed, cancellation, warnings):
+    root = plan.options.source
+    identities = dict(plan.ownership.directories)
+    folders = {folder for path in removed for folder in path.parents
+               if folder != root and folder.is_relative_to(root) and folder in identities}
+    for folder in sorted(folders, key=lambda path: (-len(path.parts), path)):
+        cancellation.check()
+        try:
+            with open_directory(folder.parent) as parent:
+                if directory_identity(parent) != identities.get(folder.parent):
+                    raise UnsafePath("Source parent changed after preview")
+                info = os.stat(folder.name, dir_fd=parent, follow_symlinks=False)
+                if (info.st_dev, info.st_ino) != identities[folder]:
+                    raise UnsafePath("Source folder changed after preview")
+                os.rmdir(folder.name, dir_fd=parent)
+                os.fsync(parent)
+        except OSError as error:
+            if error.errno not in {errno.ENOENT, errno.ENOTEMPTY, errno.EEXIST}:
+                warnings.append(f"Could not remove empty folder {folder}: {error}")
+        except UnsafePath as error:
+            warnings.append(f"Kept folder {folder}: {error}")
+
+
 def execute_chd(plan, indices, cancellation, report, *, authorization=None, deletion=None):
     plan.revalidate(cancellation)
     selection = tuple(sorted(set(indices)))
     if not selection or not set(selection) <= plan.initial_selection:
         raise UnsafePath("Select ready disc images in the current preview")
+    current, _ = _discover(plan.options.source, plan.options.recursive or bool(plan.options.individual)
+                           or plan.options.delete_sources, cancellation)
+    if tuple(current) != plan.discovered:
+        raise UnsafePath("Disc set membership changed after preview")
     rows = tuple(plan.candidates[index] for index in selection)
     replacements = {item.output for item in rows if item.replacement}
     if replacements and (authorization is None or authorization.plan_id != plan.id
@@ -583,9 +674,13 @@ def execute_chd(plan, indices, cancellation, report, *, authorization=None, dele
     if plan.ownership:
         warnings.extend(f"Source kept for {item.path.name}: {item.deletion_issue}"
                         for item in rows if item.deletion_issue)
+    eligible = tuple(item for item in rows if item.originals
+                     and set(item.originals) <= set(expected_deletion.originals))
+    if plan.ownership:
+        warnings.extend(f"Source kept for {item.path.name}: select every eligible disc in the game set"
+                        for item in rows if item.originals and item not in eligible)
     if expected_deletion.originals:
-        eligible = tuple(item for item in rows if item.originals)
-        if cancelled or errors or len(completed) != len(rows) or len(proofs) != len(eligible):
+        if cancelled or errors or len(completed) != len(rows) or any(item.path not in proofs for item in eligible):
             warnings.append("Source deletion did not begin because conversion or verification was incomplete")
         else:
             def validate(isolated):
@@ -598,7 +693,10 @@ def execute_chd(plan, indices, cancellation, report, *, authorization=None, dele
             try:
                 report(Progress("Revalidating disc ownership and published outputs", estimate_remaining=False, immediate=True))
                 validate(frozenset())
-                verify_published(tuple(proofs.values()), cancellation)
+                current, discovery_issues = _discover(plan.options.source, True, cancellation)
+                if discovery_issues or tuple(current) != plan.discovered:
+                    raise UnsafePath("Disc set membership changed after preview")
+                verify_published(tuple(proofs[item.path] for item in eligible), cancellation)
                 for item in eligible:
                     report(Progress(f"Deleting verified source files: {item.path.name}", estimate_remaining=False, immediate=True))
                     result = delete_source_group(
@@ -615,6 +713,8 @@ def execute_chd(plan, indices, cancellation, report, *, authorization=None, dele
                             errors.append(result.issue)
                         cancelled = result.cancelled
                         break
+                else:
+                    _remove_empty_source_folders(plan, removed, cancellation, warnings)
             except Cancelled as error:
                 cancelled = True
                 warnings.append(str(error))

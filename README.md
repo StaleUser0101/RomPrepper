@@ -6,11 +6,11 @@
 
 The release provides an Arch package and a generic Linux archive for x86-64. See the [build and installation guide](BUILD.md).
 
-RomPrepper 2.0.4 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
+RomPrepper 2.1.0 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
 
 ## Platform compatibility
 
-CachyOS and Omarchy Edge have verified compatibility. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred. Final-package acceptance for 2.0.4 is pending.
+CachyOS and Omarchy Edge have verified compatibility. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred. The 2.0.4 final packages passed acceptance on both platforms. Final-package acceptance for 2.1.0 is pending.
 
 ## Run from the project directory
 
@@ -29,9 +29,11 @@ See the [build and installation guide](BUILD.md) for local candidate artifacts a
 ## Convert to CHD
 
 1. In **Settings → Dependencies**, recheck chdman or select an existing trusted executable and save. On Arch and Omarchy, [Arch’s mame-tools package](https://archlinux.org/packages/extra/x86_64/mame-tools/) supplies chdman. A missing tool leaves discovery and the other workspaces available.
-2. Open **Convert to CHD** and select a source folder or an individual image. The individual image takes precedence. When a folder is also supplied, it bounds the image, track references, and preserved folder paths. Choose beside-source output or a custom folder.
+2. Open **Convert to CHD** and select a source folder or an individual image. The individual image takes precedence. The selected source system folder bounds image and track references and is the default output root. Choose **Custom folder** to use a different root. Single-disc CHDs go directly into the output root. Multi-disc CHDs go into named game folders with numbered filenames.
 3. Use **Automatic** for validated CUE and GDI CD layouts. A structurally valid ISO9660 image still requires explicit **CD** or **DVD** because its volume descriptors do not identify the physical medium. Preview, review the paths and storage reserve, then select ready rows and choose **Convert Files**.
 4. Review the result popup. Destination replacement is off by default and requires exact confirmation. Originals stay in place by default. Enable **Permanently delete source files after successful processing** before previewing if you want to request permanent deletion.
+
+Preview shows classification, planned paths and conflicts. Explicit numeric Disc, Disk or CD identifiers in filenames or folders define the set. The game title retains its region, revision and edition. Referenced tracks do not count as discs. Duplicate numbers, gaps, contradictory markers and otherwise unresolved sets are flagged.
 
 The implementation accepts UTF-8 CUE with BINARY inputs and MODE1/2048, MODE1/2352, MODE2/2352 or AUDIO tracks, including supported indexes and gaps. It accepts ordered GDI layouts with zero file offsets and supported audio and data sectors. Unsafe, aliased, missing, or unsupported references are refused. Track relationships are based on descriptor references and file identities within the scanned scope. References outside that scope may exist.
 
@@ -45,7 +47,7 @@ Dreamcast CUE/BIN sets with both density markers retain their GD-ROM layout in t
 
 With **Verify converted images** enabled, check the deletion option and preview. Ownership is checked recursively under the selected source folder. When using a single image without a source folder, its parent is the boundary. This scan is independent of **Scan subfolders**. The preview lists proposed files and refusals. A known shared track or ISO, a hard link, an unresolved descriptor or directory, or an unsupported filesystem preserves the disc’s complete source set.
 
-The checked option authorizes eligible originals for the current preview and selection when you click **Convert Files**. Preview details show the boundary and proposed files. References outside the scanned directory cannot be reliably detected. Keep other applications from editing the source collection during deletion. Known shared files are protected. The checkbox clears after processing, cancellation, failure, or a relevant input change.
+The checked option authorizes eligible originals for the current preview and selection when you click **Convert Files**. Preview details show the boundary and proposed files. References outside the scanned directory cannot be reliably detected. Keep other applications from editing the source collection during deletion. Known shared files are protected. The checkbox clears after processing, cancellation, failure, or a relevant input change. For multi-disc deletion, select the complete eligible set. After verified deletion completes, RomPrepper removes only associated source folders that are now empty. It keeps the source system folder and any folder containing other files.
 
 Deletion starts only after successful conversion, readback equivalence, and verified publication. On Btrfs, RomPrepper relocates all files of an eligible disc to private, same-filesystem staging, checks them again, then unlinks its descriptor before its tracks. Each unlink is irreversible. If an operation stops mid-disc, the remaining staged bytes and their relationships are retained. The results report each deleted original and every retained location. [Manual recovery](#recover-an-interrupted-or-historical-source-journal) applies to retained files. Successfully deleted originals have no recovery copy.
 
@@ -99,8 +101,6 @@ The sidebar opens Extract Files, Game Transfer, Game List Creator, Convert to CH
 Use **Tab** and **Shift+Tab** to move between controls, arrow keys to move through the sidebar and Settings categories, and **Space** on checkboxes and focused buttons. In preview tables, move to the checkbox cell before pressing Space to change inclusion. **Tab** leaves read-only result or replacement text. **Escape** dismisses a result or cancels a replacement dialog. File processing starts through each tool's explicit gold action after a valid preview.
 
 M7.3 checked native Wayland at 125% and used Qt offscreen overrides for 100%, 125%, 150% and 200%. Screen-reader compatibility and broader compositor coverage remain unverified.
-
-M7 and M8 are accepted based on the existing verification. The pre-release audit, packaging verification, and publication approvals are pending.
 
 M7.4 verified the 150 MiB RSS target at startup idle and after opening all workspaces. The user accepted the documented post-workload RSS exception for occasional use.
 
@@ -219,16 +219,13 @@ Game List Creator, Game Transfer, Extract Files, Convert to CHD, Convert to ISO,
 
 ## M3U Creator
 
-1. Open **M3U Creator** and choose a folder for one multi-disc game. The default playlist name comes from the folder. Use **Playlist name** to choose a different filename inside that folder.
-2. Click **Preview Files** to inspect top-level CHD, GDI and CUE entries. Disc numbering is case-insensitive and numeric. Explicit `Disc`, `Disk` and `CD` markers accept separators such as spaces, hyphens and underscores. Title, region, edition and revision text is retained for grouping. Gaps in selected numbers produce warnings.
-3. Check at least two valid entries from one identifiable game edition. Choose a single representation of each disc when entries compete. Matching filenames alone are insufficient to prefer a CHD. Bracketed letter labels such as `(Disc A)` can be ordered manually. An unidentified disc that could duplicate another entry is blocked. Use **Move up**, **Move down** or **Auto sort**. With a checkbox cell focused, Space toggles inclusion. The exact output is shown in **Playlist contents**.
-4. Click **Create M3U**. The playlist is saved beside the disc entries with UTF-8 encoding, LF line endings, and one unquoted relative filename per line. The last entry ends with a newline. An existing playlist requires explicit replacement confirmation, and supported protected replacement keeps the previous bytes in recovery. Original disc files remain untouched.
+1. Choose one game folder or the system folder containing your game folders. Click **Preview Files** to see each game's status, destination and exact playlist text.
+2. Review the ready games and click **Create M3U**. The tool writes `GameName.m3u` as UTF-8 with one relative path per line in numeric disc order. It then renames the game folder to `GameName.m3u`, which contains the playlist, the disc files and their existing subfolders. The playlist and folder have the same name.
+3. Correct any skipped sets and preview again. Correctly organized games are skipped. Incomplete sets, duplicate labels, conflicting editions, unsupported images or references, and occupied folder destinations are reported in the preview. An existing playlist with different contents requires explicit replacement confirmation.
 
-The preview reads CHD v3–5 headers and checks CUE/GDI structure and contained, readable tracks, including supported relative subdirectories. This is structural and path validation. CHD integrity, emulator-specific disc layouts and the underlying track payloads require separate verification. Invalid references, symbolic links, unsupported descriptor directives, hard-link aliases of discovered disc entries, and filenames that could be misread as M3U syntax are flagged. M3U creation has no conversion-tool dependencies.
+Supported disc entries are CHD v3–5, CUE, and GDI. Explicit Disc, Disk or CD identifiers can come from filenames or disc subfolders. CUE and GDI checks validate structure and readable, contained track references. CHD playlist checks read headers. The tool leaves disc bytes intact and uses verified playlist publication and a no-overwrite folder rename. A failed or cancelled rename can leave a verified playlist in the original folder. Preview again to retry, and review external playlist or descriptor references before renaming games. Filesystem requirements still apply to protected replacement and safe renaming.
 
-Select the playlist inside the folder in ES-DE or load it with a core that supports the listed disc formats. ES-DE also documents an optional matching-name directory convention for presentation as one library entry. RomPrepper leaves folder names and frontend configuration alone. Native Btrfs tests independently resolved the paths for generated CHD, CUE and GDI playlists. Codex verified recognition of a generated CUE playlist in Beetle PSX. CHD fixture track types were rejected, headless Flycast GDI testing was inconclusive, and ES-DE was unavailable locally. The user subsequently confirmed playlist launch and disc switching without identifying the frontend, emulator core or disc format.
-
-[ES-DE user guide](https://gitlab.com/es-de/emulationstation-de/-/blob/master/USERGUIDE.md#multiple-game-files-installation) · [Libretro disc swapping](https://docs.libretro.com/guides/disc-swapping/) · [Flycast multi-disc guide](https://docs.libretro.com/library/flycast/#multiple-disc-games)
+Open the playlist in a frontend or emulator that supports the listed disc formats. [ES-DE user guide](https://gitlab.com/es-de/emulationstation-de/-/blob/master/USERGUIDE.md#multiple-game-files-installation) · [Libretro disc swapping](https://docs.libretro.com/guides/disc-swapping/)
 
 ## Optional processing dependencies
 

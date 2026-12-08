@@ -136,13 +136,14 @@ class ChdTests(unittest.TestCase):
         self.assertEqual(plan.tool.commands, {"createcd", "createdvd", "info", "verify", "extractdvd"})
         self.assertEqual(plan.initial_selection, {0})
 
-    def test_iso_is_reported_as_shared_when_a_descriptor_uses_it(self):
+    def test_iso_referenced_as_track_is_not_classified_as_a_disc(self):
         image = fixture_iso(self.source / "payload.iso")
         (self.source / "Shared.cue").write_text(
             'FILE "payload.iso" BINARY\nTRACK 01 MODE1/2048\nINDEX 01 00:00:00\n')
         plan = self.plan(individual=image, media="DVD")
         self.assertEqual(plan.candidates[0].shared, (image,))
-        self.assertEqual(self.execute(plan).state, State.COMPLETED)
+        self.assertFalse(plan.initial_selection)
+        self.assertIn("shared track", plan.candidates[0].issue)
         self.assertTrue(image.is_file())
 
     def test_canonical_mixed_and_multiple_file_cue(self):
@@ -227,13 +228,52 @@ class ChdTests(unittest.TestCase):
         self.cue(folder=private)
         dest = self.root / "new"
         self.assertFalse(self.plan(recursive=False).candidates)
-        flat = self.plan(destination=dest, preserve=False)
-        self.assertEqual(len(flat.candidates), 2)
-        self.assertTrue(all("Conflicting" in row.issue for row in flat.candidates))
-        nested = self.plan(destination=dest)
+        collision = self.plan(destination=dest)
+        self.assertEqual(len(collision.candidates), 2)
+        self.assertTrue(all("Conflicting" in row.issue for row in collision.candidates))
         self.assertFalse(dest.exists())
-        self.assertEqual(self.execute(nested).state, State.COMPLETED)
-        self.assertTrue((dest / "one/Game.chd").is_file() and (dest / "two/game.chd").is_file())
+        (second / "game.cue").rename(second / "Other.cue")
+        organized = self.plan(destination=dest)
+        self.assertEqual(self.execute(organized).state, State.COMPLETED)
+        self.assertTrue((dest / "Game.chd").is_file() and (dest / "Other.chd").is_file())
+        self.assertFalse((dest / "one").exists())
+
+    def test_multi_disc_labels_from_folders_keep_edition_and_protect_incomplete_sets(self):
+        title = "Game (USA) (Rev 1)"
+        for number in (1, 2):
+            folder = self.source / title / f"Disk {number}"
+            folder.mkdir(parents=True)
+            self.cue("image.cue", folder=folder)
+        incomplete = self.source / "Game (Japan) (CD 1 of 2).cue"
+        self.cue(incomplete.name)
+        plan = self.plan(delete_sources=True)
+        game = [item for item in plan.candidates if not item.issue]
+        self.assertEqual(len(game), 2)
+        self.assertEqual({item.output for item in game},
+                         {self.source / title / f"{title} (Disc {n}).chd" for n in (1, 2)})
+        blocked = next(item for item in plan.candidates if item.path == incomplete)
+        self.assertIn("Incomplete", blocked.issue)
+        self.assertFalse(blocked.originals)
+        first = min(plan.initial_selection)
+        self.assertFalse(plan.deletion_approval({first}).originals)
+
+    def test_existing_organized_game_protects_chds_on_repeat(self):
+        title = "Game (USA)"
+        inputs = self.source / title
+        inputs.mkdir()
+        for n in (1, 2):
+            self.cue(f"{title} (Disc {n}).cue", folder=inputs)
+        organized = self.source / f"{title}.m3u"
+        organized.mkdir()
+        names = [f"{title} (Disc {n}).chd" for n in (1, 2)]
+        (organized / organized.name).write_text("\n".join(names) + "\n")
+        for name in names:
+            (organized / name).write_bytes(b"existing")
+        plan = self.plan()
+        self.assertFalse(plan.initial_selection)
+        self.assertEqual({item.output for item in plan.candidates}, {organized / name for name in names})
+        self.assertTrue(all("Protected" in item.issue for item in plan.candidates))
+        self.assertFalse(list(inputs.glob("*.chd")))
 
     def test_default_protects_existing_and_replacement_verifies(self):
         cue, track = self.cue()

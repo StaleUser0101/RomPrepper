@@ -4,12 +4,12 @@ Build from the sanitized public source on Linux x86-64. Commands need Bash, Pyth
 
 ```bash
 mkdir -p ../RomPrepper/dist
-bash packaging/build.sh "$(pwd)/../RomPrepper/dist/2.0.4"
-cd ../RomPrepper/dist/2.0.4
+bash packaging/build.sh "$(pwd)/../RomPrepper/dist/2.1.0"
+cd ../RomPrepper/dist/2.1.0
 sha256sum -c SHA256SUMS.txt
 ```
 
-Choose a new output directory outside the source checkout. The builder uses the Git commit timestamp unless SOURCE_DATE_EPOCH is provided. It emits unsigned artifacts. The Arch package is `romprepper-2.0.4-1-any.pkg.tar.zst` and contains Python and desktop resources. The tested machine architecture is x86-64. Both launchers report `2.0.4`.
+Choose a new output directory outside the source checkout. The builder uses the Git commit timestamp unless SOURCE_DATE_EPOCH is provided. It emits unsigned artifacts. The Arch package is `romprepper-2.1.0-1-any.pkg.tar.zst` and contains Python and desktop resources. The tested machine architecture is x86-64. Both launchers report `2.1.0`.
 
 ## Install or inspect
 
@@ -25,6 +25,6 @@ The quick installer selects the Arch package on Arch-family systems and the gene
 
 Generic installation checks for Python 3.11+, PySide6 and Qt 6.12.1 or newer within Qt 6, libarchive 3.8.11+ when the 7z library is present, and 7-Zip 26.06+ when found on PATH. Use maintained dependency builds with applicable security updates. See [dependency and redistribution notes](DEPENDENCIES.md). Add `~/.local/bin` to PATH and keep the checked Python runtime on PATH when launching the app.
 
-For direct Arch installation, after inspecting and verifying the package, use `sudo pacman -U ./romprepper-2.0.4-1-any.pkg.tar.zst` in an environment with the reviewed dependencies.
+For direct Arch installation, after inspecting and verifying the package, use `sudo pacman -U ./romprepper-2.1.0-1-any.pkg.tar.zst` in an environment with the reviewed dependencies.
 
 Use `sudo pacman -R romprepper` to uninstall the Arch package or `bash install.sh --uninstall` for a generic installation. User preferences, XDG data, logs and ROMs remain available.
