@@ -16,7 +16,7 @@ rmdir -- "$scratch"
 
 ## FAT32, exFAT, and ext4 loop images
 
-The project coordinator approved temporary privileged image mounting for M4.3. In a regular-user **interactive terminal**, authenticate with sudo there and run each image independently.
+In a regular-user interactive terminal, authenticate with sudo and run each image independently.
 
 ```sh
 sudo -v
@@ -31,8 +31,6 @@ If supplying already mounted disposable images, pass the empty canonical mountpo
 
 The harness uses `bsdtar` to build a disposable 7z fixture. Python's ZIP reader and the installed libarchive 7z reader do the extraction. Set `ROMPREPPER_TEST_7ZIP` for the launcher, or pass `--sevenzip /path/to/7zz` to the Python harness, to include the optional integrity checker.
 
-User-run corrected launcher checks passed with automatic fixture cleanup, unmount, removal of the temporary udev rule, and verified removal of resources on FAT32, exFAT, and ext4. Codex directly verified Btrfs. The revised fixture exercises staged atomic replacement on all four filesystems and confirms historical recovery files are preserved.
-
 The Python harness logs primitive selection, observed errors, fixture verification, and timings. Pass `--verify-source-operations` to the Python harness to also exercise verified archive, CHD and ISO deletion, empty-folder cleanup, M3U folder renaming and complete game-folder transfer. This option requires chdman and bchunk. Loop-image timings represent the host backing filesystem and kernel loop device. The FAT-size check uses a declared oversized length without allocating a multi-gigabyte file. Case tests cover representative names and do not establish complete Unicode case behavior.
 
 The launcher prints the image, loop, and mountpoint associations. On completion or a catchable interruption it verifies both loop and mount identity before unmounting its filesystems, including secondary mounts in the current namespace. It settles udev and polls for deferred detach. It removes the rule, image, and scratch paths only after verifying the image has no remaining association or mount. If cleanup stops, keep the image and scoped rule while resolving the reported association.
@@ -40,3 +38,13 @@ The launcher prints the image, loop, and mountpoint associations. On completion 
 For manual cleanup, authenticate in the terminal and compare `sudo losetup --list --associated <reported-image>` with the recorded device. If the association still matches, use `findmnt --source <matching-loop>` to locate its mounts and verify them before unmounting those exact locations. Recheck the backing association before detaching. Once the match has no mount or loop association, remove only the printed RomPrepper runtime rule and reload with `sudo udevadm control --reload`, then remove the image and empty paths. A reused loop number alone is insufficient evidence. A killed process, busy mount, other mount namespace, or power loss may require manual cleanup.
 
 Run the focused unprivileged launcher tests with `python tests/integration/test_loop_launcher.py -v`.
+
+## Disc conversion fixtures
+
+Run the following from the checkout root with `TMPDIR` set to a disposable Btrfs directory. Allow at least 450 MiB for CHD fixtures. The CHD tests require chdman and the ISO tests require bchunk.
+
+```sh
+PYTHONPATH=src python -m unittest discover -s tests/integration -p test_native_chd.py -v
+PYTHONPATH=src python -m unittest discover -s tests/integration -p test_native_chd_deletion.py -v
+PYTHONPATH=src python -m unittest discover -s tests/integration -p test_native_iso.py -v
+```

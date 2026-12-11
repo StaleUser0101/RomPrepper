@@ -4,37 +4,21 @@
 
 **Prepare. Convert. Organize.**
 
-The release provides an Arch package and a generic Linux archive for x86-64, with a quick installer and SHA-256 checksums. See the [build and installation guide](BUILD.md).
+RomPrepper is a Linux desktop application for preparing local retro game libraries. Extract ZIP and 7z archives, create CSV game lists, copy selected games, convert compatible disc images to CHD or ISO, and organize multi-disc games with M3U playlists.
 
-RomPrepper 2.2.0 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
+## Compatibility and installation
 
-## Platform compatibility
+RomPrepper 2.2.0 installation and launch were verified on x86-64 Omarchy 4.6 Stable, Omarchy Edge, and CachyOS. The release includes an Arch package and a managed per-user installer for compatible Linux x86-64 systems. Debian-family installation is unavailable through the installer.
 
-The user verified installation and launch of the [2.2.0 final packages](https://github.com/StaleUser0101/RomPrepper/releases/tag/v2.2.0) on x86-64 Omarchy 4.6 Stable, Omarchy Edge, and CachyOS. Debian-family installation remains deferred.
+Download from [GitHub Releases](https://github.com/StaleUser0101/RomPrepper/releases/latest). The [installation guide](BUILD.md#install-or-inspect) covers prerequisites, checksum verification, installation, upgrades, and removal. See [dependency and redistribution notes](DEPENDENCIES.md) for feature requirements.
 
-## Install
+## Run from source
 
-Prefer downloading and inspecting `install.sh` from the latest stable release. This command selects the latest stable release for a fresh installation or upgrade.
-
-```bash
-curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/StaleUser0101/RomPrepper/releases/latest/download/install.sh | bash
-```
-
-For local candidates, download-and-inspect, and manual installation, see the [installation guide](BUILD.md#install-or-inspect).
-
-## Run from the project directory
-
-Requires Python 3.11 or newer and PySide6 6.8 or newer within Qt 6. The foundation launches without 7-Zip, chdman, or bchunk.
+The application requires Python 3.11+ and PySide6 6.8+ with Qt 6. Published packages have separate runtime requirements.
 
 ```bash
 PYTHONPATH=src python -m romprepper
-PYTHONPATH=src python -m romprepper --version
-PYTHONPATH=src python -m unittest discover -s tests -v
 ```
-
-The Settings navigation regression checks row geometry across selection, hover, keyboard focus, window widths, themes, and font sizes.
-
-See the [build and installation guide](BUILD.md) for local candidate artifacts and target requirements.
 
 ## Convert to CHD
 
@@ -43,15 +27,13 @@ See the [build and installation guide](BUILD.md) for local candidate artifacts a
 3. Use **Automatic** for validated CUE and GDI CD layouts. A structurally valid ISO9660 image still requires explicit **CD** or **DVD** because its volume descriptors do not identify the physical medium. Preview, review the paths and storage reserve, then select ready rows and choose **Convert Files**.
 4. Review the result popup. Destination replacement is off by default and requires exact confirmation. Originals stay in place by default. Enable **Permanently delete source files after successful processing** before previewing if you want to request permanent deletion.
 
-Preview shows classification, planned paths and conflicts. Explicit numeric Disc, Disk or CD identifiers in filenames or folders define the set. The game title retains its region, revision and edition. Referenced tracks do not count as discs. Duplicate numbers, gaps, contradictory markers and otherwise unresolved sets are flagged.
-
-The implementation accepts UTF-8 CUE with BINARY inputs and MODE1/2048, MODE1/2352, MODE2/2352 or AUDIO tracks, including supported indexes and gaps. It accepts ordered GDI layouts with zero file offsets and supported audio and data sectors. Unsafe, aliased, missing, or unsupported references are refused. Track relationships are based on descriptor references and file identities within the scanned scope. References outside that scope may exist.
+CHD conversion accepts UTF-8 CUE with BINARY inputs and MODE1/2048, MODE1/2352, MODE2/2352, or AUDIO tracks, including supported indexes and gaps, plus ordered GDI layouts with zero file offsets and supported audio and data sectors. Track references must be readable and contained in the source scope. Preview shows classification, planned paths and conflicts. Explicit numeric Disc, Disk or CD identifiers in filenames or folders define the set. The game title retains its region, revision and edition. Referenced tracks do not count as discs. Duplicate numbers, gaps, contradictory markers and otherwise unresolved sets are flagged.
 
 A private directory on the destination filesystem holds copied source snapshots, canonical descriptors, the staged CHD, and applicable DVD readback. Free-space checks reserve room for staged inputs, temporary outputs, and publication. Preview creates none of these. Basic CHD header, media and available track metadata checks are mandatory. Default verification and protected replacement also require both chdman SHA-1 confirmations. If supported, DVD readback compares logical content by SHA-256. Internal integrity and CD track metadata do not establish CD content equivalence. Results distinguish converted size from reclaimed storage. The conversion bar shows the current file’s reported compression progress. Preparation, verification, readback and publication use a moving indicator without a percentage.
 
-Real chdman 0.289 converted the generated single-track data, two-track audio, mixed data/audio, separate track-file, and three-track GDI fixtures. It also converted a generated ISO9660 image when explicitly selected as CD and as DVD. Independent readback matched the tested track data and layout, or the logical DVD image. When permanent deletion is requested for an eligible disc, production CD and GDI verification uses split readback and verifies normalized track boundaries, mode, sector size, indexes, gaps and sector SHA-256. GDI also checks each track’s LBA. DVD verifies the readback length and logical SHA-256. During ordinary CD and GDI processing the application reports internal integrity and available layout checks. CHD requires adequate space for complete source snapshots and destination staging owned by the current user without group or other write access. Conservative bounds can refuse a FAT32 conversion whose compressed output might fit.
+Source deletion requires readback equivalence. CD and GDI readback checks track boundaries, modes, sector sizes, indexes, gaps, and sector hashes. GDI also checks each track’s LBA. DVD readback checks length and logical SHA-256. FAT32 staging checks can refuse a conversion even if the compressed output would fit.
 
-Dreamcast CUE/BIN sets with both density markers retain their GD-ROM layout in the output CHD. For acceptance, convert a fresh copy with source deletion disabled and boot the resulting CHD in Flycast.
+Dreamcast CUE/BIN sets with both density markers retain their GD-ROM layout in the output CHD.
 
 ### Permanently delete verified CHD sources
 
@@ -61,9 +43,7 @@ The checked option authorizes eligible originals for the current preview and sel
 
 Deletion starts only after successful conversion, readback equivalence, and verified publication. RomPrepper checks the authorized source set and its ownership, then unlinks the descriptor before its tracks. If processing stops during deletion, files whose deletion committed are gone and the remaining files stay in place. Cleanup removes empty source folders beneath the selected root with a non-recursive directory removal call.
 
-Temporary free space covers input copies, CHD staging and publication, applicable readback, and deletion metadata. Source files are not removed to free space before publishing the verified output. Actual free space reclaimed may differ from logical bytes deleted. Native deletion on ext4, FAT32 and exFAT remains unavailable.
-
-Run the opt-in native checks with `PYTHONPATH=src python -m unittest discover -s tests/integration -p test_native_chd.py -v`. Set `TMPDIR` to a disposable Btrfs directory with at least 450 MiB available to reproduce the tested filesystem setup. The test skips if chdman is missing. For GUI acceptance, a disposable copy of an authorized CUE/BIN game is sufficient. Review the boundary and exact files. Run once with deletion unchecked to verify preservation, then preview a fresh disposable copy with deletion checked and start processing. Verify the CHD before confirming the test originals are gone. The optional Btrfs deletion suite is `PYTHONPATH=src python -m unittest discover -s tests/integration -p test_native_chd_deletion.py -v`. Run `chdman info -i output.chd` and `chdman verify -i output.chd` independently after processing. For DVD with readback support, run `chdman extractdvd -i output.chd -o readback.iso` to a vacant path, then compare `sha256sum` for the original ISO and the readback. Repeat with an occupied destination, first leaving replacement off and then authorizing it. Confirm the existing output is protected until replacement is authorized and the original source set is preserved with deletion unchecked. Compare cancellation and the preview in tiled and fullscreen layouts.
+Temporary free space covers input copies, CHD staging and publication, applicable readback, and deletion metadata. Source files are not removed to free space before publishing the verified output. Actual free space reclaimed may differ from logical bytes deleted. Eligible source deletion was verified on Btrfs, ext4, exFAT, and FAT32.
 
 ## Convert to ISO
 
@@ -79,19 +59,15 @@ A single data track is named `Game.iso`. Multi-track outputs use the original tr
 
 The subprocess sees a copied BIN and a canonical CUE in a private directory on the destination filesystem. Required storage conservatively covers all referenced BINs, two allocations of the output tracks, and per-input directory overhead. Preview creates no staging files or folders. Execution checks the exact file set, sizes, sector representation and WAV headers. For split BINs, with verification enabled, or when replacing outputs, each logical data sector and PCM byte is compared with the staged inputs before publishing any track. Output size reduction is shown separately from source storage reclaimed.
 
-The user accepted split-BIN conversion after successfully processing *a user-supplied split-BIN Dreamcast game*. The app reported two verified ISOs and one WAV and deletion of the CUE and three BIN files. These extracted outputs were untested in a Dreamcast emulator and do not establish a playable replacement for the original disc.
-
 ### Permanently delete verified ISO sources
 
-The ISO conversion outputs omit raw sector headers, error-correction information, and CUE layout. The original disc may be impossible to reconstruct from the outputs. The ISO-specific policy permits deletion after complete logical track verification. CHD and archive verification requirements continue to apply to their respective tools.
+The ISO conversion outputs omit raw sector headers, error-correction information, and CUE layout. The original disc may be impossible to reconstruct from the outputs. Emulator compatibility depends on the title, emulator, and output format. Eligible source deletion requires complete logical track verification.
 
-With **Verify converted images** enabled, check **Permanently delete source files after successful processing** and preview. The checkbox authorizes the current validated selection and resets after completion, failure, cancellation, or a relevant input change. The inline warning and preview identify the accepted information loss, provisional source paths, and refusal reasons. Sources stay intact by default. Known shared files, hard-link aliases, unreadable reference scopes and unsupported source filesystems keep the CUE/BIN set intact. Recursive ownership scanning uses the selected source folder or the individual CUE's parent and cannot reliably detect references outside that boundary.
+With **Verify converted images** enabled, check **Permanently delete source files after successful processing** and preview. The checkbox authorizes the current validated selection and resets after completion, failure, cancellation, or a relevant input change. The inline warning and preview identify the information omitted by conversion, provisional source paths, and refusal reasons. Sources stay intact by default. Known shared files, hard-link aliases, unreadable reference scopes and unsupported source filesystems keep the CUE/BIN set intact. Recursive ownership scanning uses the selected source folder or the individual CUE's parent and cannot reliably detect references outside that boundary.
 
 Deletion begins only after every selected disc has converted successfully and all expected ISO and WAV or CDR outputs are verified and published. RomPrepper checks the authorized source identities and unlinks the descriptor before the tracks. Cancellation or interruption can leave some originals already deleted and others in place. Results report logical bytes deleted. Actual free space reclaimed depends on filesystem allocation and open references. Keep other applications from editing the source or destination during processing.
 
 bchunk 1.2.2 reports current-track percentages. Preparation, verification, publication, and source deletion use named indeterminate stages.
-
-Set `TMPDIR` to a disposable Btrfs directory and run `PYTHONPATH=src python -m unittest discover -s tests/integration -p test_native_iso.py -v` for the native checks. For the GUI retest, preview a disposable supported CUE with all its referenced BINs, convert with deletion unchecked, and verify the original hashes remain unchanged. Use a fresh copy and destination to repeat with deletion checked. Compare the published ISO and any WAV or CDR tracks, confirm the proposed CUE and every authorized BIN were deleted, and confirm the checkbox reset. Repeat with a second descriptor sharing the BIN to verify refusal.
 
 ## Interface and preferences
 
@@ -110,9 +86,7 @@ The sidebar opens Extract Files, Game Transfer, Game List Creator, Convert to CH
 
 Use **Tab** and **Shift+Tab** to move between controls, arrow keys to move through the sidebar and Settings categories, and **Space** on checkboxes and focused buttons. In preview tables, move to the checkbox cell before pressing Space to change inclusion. **Tab** leaves read-only result or replacement text. **Escape** dismisses a result or cancels a replacement dialog. File processing starts through each tool's explicit gold action after a valid preview.
 
-M7.3 checked native Wayland at 125% and used Qt offscreen overrides for 100%, 125%, 150% and 200%. Screen-reader compatibility and broader compositor coverage remain unverified.
-
-M7.4 verified the 150 MiB RSS target at startup idle and after opening all workspaces. The user accepted the documented post-workload RSS exception for occasional use.
+Screen-reader compatibility and broader compositor coverage remain unverified.
 
 Preferences use `$XDG_CONFIG_HOME/romprepper/settings.json` (default `~/.config/romprepper/settings.json`). User data and list defaults use `$XDG_DATA_HOME/romprepper/` (default `~/.local/share/romprepper/`), and the diagnostic state path uses `$XDG_STATE_HOME/romprepper/` (default `~/.local/state/romprepper/`).
 
@@ -122,9 +96,9 @@ Open **Settings → Game Systems** to view, search, add, edit, remove or reorder
 
 Use **Save settings** to apply changes to the Extract Files selector. Restore Defaults in Game Systems replaces the draft with the 27 bundled definitions after confirmation. Global Restore Defaults retains game systems. Edits and removal affect definitions only.
 
-The system collection is stored within XDG `settings.json` as an optional `game_systems` object. This object is also the native JSON import/export document. It contains `schema_version: 1` and an ordered `systems` array. Each entry contains a stable UUID `id`, a display `name`, a single relative `destination` folder, an `extensions` array, and a `method` of `extract` or `keep_intact`. An empty extensions array means any format. Extension case is preserved for display and ignored for matching. Keep archives intact means copying by default when archive handling is implemented.
+The system collection is stored within XDG `settings.json` as an optional `game_systems` object. This object is also the native JSON import/export document. It contains `schema_version: 1` and an ordered `systems` array. Each entry contains a stable UUID `id`, a display `name`, a single relative `destination` folder, an `extensions` array, and a `method` of `extract` or `keep_intact`. An empty extensions array means any format. Extension case is preserved for display and ignored for matching. The Keep archives intact method copies archives without extracting them.
 
-A saved collection, including an empty collection, takes precedence. In a development checkout, the first launch without saved systems imports the sibling `emu_rom_processor.ini` when all definitions validate. Otherwise RomPrepper shows defaults and reports the migration issue while retaining the INI. Installed applications use the 27 bundled defaults and can explicitly import an INI from its existing location. The defaults come from the preserved 27-entry INI. Blank instructions map to Extract archives, and the `no_extract` token maps to Keep archives intact. Unknown instructions block migration or import and remain in the source file for review. Legacy game-list copying is described below.
+A saved collection, including an empty collection, takes precedence. In a development checkout, the first launch without saved systems imports the sibling `emu_rom_processor.ini` when all definitions validate. Otherwise RomPrepper shows defaults and reports the migration issue while retaining the INI. Installed applications use the 27 bundled defaults and can explicitly import an INI from its existing location. Blank instructions map to Extract archives, and the `no_extract` token maps to Keep archives intact. Unknown instructions block migration or import and remain in the source file for review. Legacy game-list copying is described below.
 
 Import previews validation and conflicts, with separate choices to add or replace. Invalid imports leave the draft unchanged. Replacements require confirmation and take effect after Save settings. Exports contain the complete draft collection even if the table is filtered. Export replacement requires confirmation. Malformed saved systems recover through the settings backup mechanism, while incompatible schema versions block writes.
 
@@ -158,7 +132,7 @@ PYTHONPATH=src python -m romprepper.processing.replacement \
   --output /absolute/path/to/recovered.csv
 ```
 
-The recovery command refuses existing filenames, unsafe paths, unusable metadata and content that differs from the approved SHA-256. If recovery is refused, leave the journal intact and inspect its entries and current destination. Save any needed regular file to a separate unused location after checking its type and contents. RomPrepper keeps previous versions until you remove them yourself.
+The recovery command refuses existing filenames, unsafe paths, unusable metadata and content that differs from the recorded SHA-256. If recovery is refused, leave the journal intact and inspect its entries and current destination. Save any needed regular file to a separate unused location after checking its type and contents. RomPrepper keeps previous versions until you remove them yourself.
 
 To migrate existing lists, copy them into the XDG list folder. Preserve both versions when filenames conflict.
 
@@ -182,21 +156,15 @@ Progress and cancellation are inline while work runs. A result dialog shows comp
 
 ## Extract Files
 
-During processing, the progress panel appears between Inputs and output and Options, as in CHD and ISO conversion. It shows the current archive or output file, elapsed time, and verified output files published out of the selected total. Use **Cancel operation** to stop remaining work.
-
 Choose a game system, source folder, and destination root. Select one ZIP or 7z directly, or select individual files from **Preview Files**. The saved system definition determines the destination subfolder and whether to extract or copy archives intact. Paths and preferred formats are shown beneath the inputs. **Preview details** exposes full paths, planning warnings, member names, and storage. **Process Files** runs the eligible checked rows. An individual archive can extract to a system destination nested under the source folder. Directory scans require separate source and system destination trees.
 
 Extraction preserves folder structure by default and excludes only TXT members of newly extracted archives. A missing preferred format is a warning. Other validated archive files remain eligible. Loose copies match the system's preferred extensions, or match all regular files when the settings are blank and loose copying is enabled. Intact arcade copies are byte-verified and keep the original archives. Nested archives are carried as ordinary files without recursive extraction. Explicit empty directory entries are validated but publication creates only directories required by files.
 
-ZIP extraction uses Python's standard-library `zipfile` and the decompression methods available in that Python build. The 7z worker loads `libarchive.so.13` with `ctypes.CDLL` during 7z inspection and extraction. Its load, symbol resolution, format registration, and archive open establish availability for that operation. Failure affects the 7z preview or extraction. Startup, ZIP extraction and copy-only plans do not load libarchive for archive work. Settings checks the same runtime library in a bounded archive worker and reports missing or incompatible readers separately from unknown versions. The checker uses `archive_version_string()` where available.
-
-7z extraction uses an external libarchive providing `libarchive.so.13`. Python's standard library follows the Python license terms. Libarchive primarily uses the two-clause BSD license with file-specific terms. 7-Zip primarily uses LGPL terms with BSD and unRAR terms for some components. The project bundles neither binary. [Python licensing](https://docs.python.org/3/license.html) · [Libarchive licensing](https://github.com/libarchive/libarchive/blob/master/COPYING) · [7-Zip licensing](https://www.7-zip.org/license.txt)
-
-The decoder checks ZIP and 7z payloads during extraction, including excluded TXT files whose bytes are discarded. When an archive qualifies for requested source removal, a configured, compatible 7-Zip adds a supplemental integrity check. 7z extraction requires libarchive. The Arch package for the optional checker is `7zip`.
+ZIP uses Python’s standard library. The 7z reader requires a compatible `libarchive.so.13` and runs in a separate worker. Settings reports whether the reader is usable and shows its version when detected. The decoder checks ZIP and 7z payloads during extraction, including excluded TXT files whose bytes are discarded. When an archive qualifies for requested source removal, a configured, compatible 7-Zip adds a supplemental integrity check.
 
 The archive worker reads metadata first and accepts only regular files and directories. It refuses traversal, ambiguous path syntax, links, special files, encryption, duplicate and case-conflicting names, and unsafe sizes. It uses a separate process with 512 MiB address-space, 90-second CPU, and 125-second wall-time bounds. Limits are 4,096 members, 8 GiB per file, and 16 GiB declared expansion per archive. Selected content is streamed into private staged files identified by numeric member index. Archive names are never passed to an extraction command or used as staging filesystem names. Member size and decoder integrity are checked, and the publisher independently checks SHA-256. These controls constrain archive-controlled paths and resource use. The native codec runs with the user's privileges.
 
-Replacement requires confirmation of exact eligible paths. If any planned member of an archive is protected, processing for that archive is blocked in the preview. Processing stages all selected members before publication. On a single destination filesystem, new files reuse their verified staged data through a hard link or exclusive rename. Protected replacement and publication across mount boundaries use a verified copy. A later failure or cancellation can leave already verified outputs published with an incomplete result. Source archives stay in place by default.
+Replacement requires confirmation of exact eligible paths. If any planned member of an archive is protected, processing for that archive is blocked in the preview. Processing stages all selected members before publication. On a single destination filesystem, new files reuse their verified staged data through a hard link or exclusive rename. Protected replacement and publication across mount boundaries use a verified copy. A later failure or cancellation can leave already verified outputs published with an incomplete result. Progress shows the current file, elapsed time, and verified outputs published. Use **Cancel operation** to stop remaining work. Source archives stay in place by default.
 
 ### Permanently delete verified source archives
 
@@ -217,10 +185,6 @@ PYTHONPATH=src python -m romprepper.processing.source_recovery \
 Replace the placeholder journal path with the real path shown in the results. The command verifies the recorded SHA-256, refuses occupied paths, and leaves the recovery file intact. An interrupted journal can have a prepared record with no completion marker. If the recorded original is missing or the bytes differ, leave the journal intact for inspection.
 
 RomPrepper preserves historical recovery files. Game Transfer is copy-only.
-
-### Processing results contract
-
-Game List Creator, Game Transfer, Extract Files, Convert to CHD, Convert to ISO, and M3U Creator use the shared results dialog. A tool keeps its read-only preview embedded and shows the compact operation panel while busy. It tracks its own active request, opens one shared modal on a terminal result, and passes the outcome, activity text, and applicable destination and recovery paths. The operation manager owns cancellation and the worker lifecycle. Successful previews stay in the workspace and completed results leave no embedded panel.
 
 ## M3U Creator
 
@@ -248,6 +212,6 @@ Local diagnostics go to `romprepper.log` under the diagnostic state path, with t
 
 ## Attribution and license
 
-StaleUser0101 developed the original Rom Processor with Claude AI assistance. The RomPrepper cartridge icon was generated specifically for this application using ChatGPT. The public source includes the approved hero banner and social preview.
+RomPrepper grew out of Rom Processor, developed by StaleUser0101 with Claude AI assistance. The AI-generated cartridge icon was created for RomPrepper.
 
 RomPrepper is distributed under the [MIT License](LICENSE). System dependencies have separate licensing terms. The source export includes no third-party binaries. See [dependency and redistribution notes](DEPENDENCIES.md).
