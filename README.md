@@ -192,9 +192,9 @@ RomPrepper preserves historical recovery files. Game Transfer is copy-only.
 2. Review the ready games and click **Create M3U**. The tool writes `GameName.m3u` as UTF-8 with one relative path per line in numeric disc order. It then renames the game folder to `GameName.m3u`, which contains the playlist, the disc files and their existing subfolders. The playlist and folder have the same name.
 3. Correct any skipped sets and preview again. Correctly organized games are skipped. Incomplete sets, duplicate labels, conflicting editions, unsupported images or references, and occupied folder destinations are reported in the preview. An existing playlist with different contents requires explicit replacement confirmation.
 
-Supported disc entries are CHD v3–5, CUE, and GDI. Explicit Disc, Disk or CD identifiers can come from filenames or disc subfolders. CUE and GDI checks validate structure and readable, contained track references. CHD playlist checks read headers. The tool leaves disc bytes intact and uses verified playlist publication and a no-overwrite folder rename. A failed or cancelled rename can leave a verified playlist in the original folder. Preview again to retry, and review external playlist or descriptor references before renaming games. The matching folder and playlist names follow the ES-DE convention.
+Supported disc entries are CHD v3–5, CUE, and GDI. Explicit Disc, Disk or CD identifiers can come from filenames or disc subfolders. CUE and GDI checks validate structure and readable, contained track references. CHD playlist checks read headers. The tool leaves disc bytes intact and uses verified playlist publication and a no-overwrite folder rename. A failed or cancelled rename can leave a verified playlist in the original folder. Preview again to retry, and review external playlist or descriptor references before renaming games.
 
-Open the playlist in a frontend or emulator that supports the listed disc formats. [ES-DE user guide](https://gitlab.com/es-de/emulationstation-de/-/blob/master/USERGUIDE.md#multiple-game-files-installation) · [Libretro disc swapping](https://docs.libretro.com/guides/disc-swapping/)
+Open the playlist in an emulator or library launcher that supports M3U playlists and the disc formats it references.
 
 ## Optional processing dependencies
 

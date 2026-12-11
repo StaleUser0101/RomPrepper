@@ -4,7 +4,7 @@
 
 ### Added
 
-- Game List Creator lists valid ES-DE-style multi-disc folders once by their full `.m3u` name and flags invalid folders.
+- Game List Creator lists each valid multi-disc folder once under its full `.m3u` name when it contains a matching playlist, and flags invalid folders.
 - Game Transfer copies and verifies whole multi-disc folders from CSV entries, preserving their relative paths and empty directories.
 - The standalone installer resolves the latest stable release for installation or upgrade.
 
@@ -23,7 +23,7 @@
 ### Added
 
 - Convert to CHD places single-disc output in the system folder and groups numbered multi-disc output in game folders.
-- M3U Creator handles one game folder or a batch of folders and writes relative paths in numeric disc order. It renames each ready folder to match its playlist for ES-DE.
+- M3U Creator handles one game folder or a batch of folders and writes relative paths in numeric disc order. It renames each ready game folder to match the playlist filename, including the `.m3u` extension.
 
 ### Improved
 
