@@ -367,7 +367,7 @@ class ChdForm(DiscConversionForm):
             proposed = plan.deletion_approval(self.model.selected).originals
             rows.extend((f"Ownership boundary (scanned recursively): {plan.options.source}",
                          f"Provisional deletion: {len(proposed):,} files · {sum(o.stamp.size for o in proposed):,} logical bytes",
-                         "Requires Btrfs sources, verified CHD integrity, matching readback and no shared references."))
+                         "Requires a supported source filesystem, verified CHD integrity, matching readback and no shared references."))
             rows.extend(plan.ownership.issues[:8])
         if plan.tool.path:
             rows.append(f"chdman {plan.tool.version or 'version unknown'}: {plan.tool.path}")

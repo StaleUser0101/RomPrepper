@@ -132,17 +132,9 @@ class TransferUiTests(unittest.TestCase):
             self.tool.actions[1].click()
         self.until(lambda: self.manager.state is State.WARNINGS)
         self.assertEqual(target.read_bytes(), b"clear.zip")
-        previous, = self.target.glob(".romprepper-recovery-*/previous")
-        self.assertEqual(previous.read_bytes(), b"old")
-        self.assertIn(str(previous), self.tool.operation.summary.text())
+        self.assertFalse(list(self.target.glob(".romprepper-recovery-*")))
         dialog = self.result_dialog(State.WARNINGS)
-        tabs = dialog.findChild(QTabWidget)
-        tabs.setCurrentIndex(tabs.count() - 1)
-        self.assertEqual(tabs.tabText(tabs.currentIndex()), "Recovery")
-        button, = (item for item in dialog.findChildren(QPushButton) if item.text() == "Open recovery folder")
-        with patch("romprepper.transfer_page.QDesktopServices.openUrl", return_value=True) as opener:
-            button.click()
-        self.assertEqual(opener.call_args.args[0].toLocalFile(), str(previous.parent))
+        self.assertFalse(any(item.text() == "Open recovery folder" for item in dialog.findChildren(QPushButton)))
         dialog.reject()
 
 
@@ -210,7 +202,7 @@ class TransferUiTests(unittest.TestCase):
             try:
                 paths = dialog.findChild(QPlainTextEdit)
                 cancel = dialog.findChild(QDialogButtonBox).button(QDialogButtonBox.StandardButton.Cancel)
-                observed.append((paths.tabChangesFocus(), cancel.isDefault()))
+                observed.append((paths.tabChangesFocus(), cancel.isDefault(), dialog.focusWidget() is cancel))
                 paths.setFocus()
                 QTest.keyClick(paths, Qt.Key.Key_Tab)
                 observed.append(dialog.focusWidget() is not paths)
@@ -221,7 +213,7 @@ class TransferUiTests(unittest.TestCase):
 
         QTimer.singleShot(0, dismiss)
         self.assertFalse(_confirm_replacements(self.tool.page, (self.target / "old.zip",)))
-        self.assertEqual(observed, [(True, True), True])
+        self.assertEqual(observed, [(True, True, True), True])
 
     def test_initial_compact_inputs_and_actions_fit_and_reflow(self):
         # The compact breakpoint invalidates the form during the first resize.

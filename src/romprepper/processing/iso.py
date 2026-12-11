@@ -26,9 +26,9 @@ from .game_transfer import _case_check, conflicting_paths
 from .operations import Progress, Result, State
 from .plans import Action, Entry, Plan, Request
 from .processes import ProcessFailure, run_process
-from .replacement import Replacement, capture_replacement, check_replacement_capabilities
+from .replacement import Replacement, capture_replacement
 from .source_deletion import DeletionApproval, delete_source_group
-from .source_recovery import Original, VerifiedOutput, capture_original, verify_published
+from .source_recovery import Original, VerifiedOutput, verify_published
 
 SECTOR_SIZE = 2352
 SYNC = b"\0" + b"\xff" * 10 + b"\0"
@@ -506,14 +506,13 @@ def _convert(plan, item, cancellation, report, created, record, published_proofs
             raise UnsafePath("Destination directory changed")
         if _space(directory, outputs, item.disc.files) > free_bytes(directory):
             raise UnsafePath("Insufficient destination storage")
-        if any(output.replacement for output in outputs):
-            check_replacement_capabilities(directory, cancellation)
         anchored = Path(f"/proc/{os.getpid()}/fd/{directory}")
         with tempfile.TemporaryDirectory(prefix=".romprepper-iso-", dir=anchored) as folder, ExitStack() as stack:
             proofs = []
             stage_root = os.open(Path(folder).name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
             stack.callback(os.close, stage_root)
-            if os.fstat(stage_root).st_mode & 0o077:
+            stage_info = os.fstat(stage_root)
+            if stage_info.st_uid != os.geteuid() or stage_info.st_mode & 0o022:
                 raise UnsafePath("Mount options must allow private disc staging directories")
             for file_index, group in groupby(outputs, key=lambda output: output.track.track.file):
                 cancellation.check()
@@ -566,7 +565,7 @@ def _convert(plan, item, cancellation, report, created, record, published_proofs
 
 
 def _delete_iso_sources(plan, rows, proofs, approval, created, cancellation, report,
-                        deleted, retained, warnings, failures):
+                        deleted, warnings, failures):
     removed = set()
 
     def validate(isolated):
@@ -580,19 +579,14 @@ def _delete_iso_sources(plan, rows, proofs, approval, created, cancellation, rep
     try:
         validate(frozenset())
         verify_published(proofs, cancellation)
-        for original in approval.originals:
-            current = capture_original(plan.options.source, original.path, original.stamp, cancellation)
-            if current != original:
-                raise UnsafePath(f"Source changed after authorization: {original.path}")
         for item in rows:
             if not item.originals:
                 continue
             report(Progress(f"Deleting verified source files: {item.path.name}",
                             estimate_remaining=False, immediate=True))
-            result = delete_source_group(plan.options.source, item.originals, proofs, plan.id, "ISO track extraction",
+            result = delete_source_group(plan.options.source, item.originals, proofs, plan.id,
                                          cancellation, approval=approval, revalidate=validate)
             deleted.extend(result.deleted)
-            retained.extend(result.retained)
             removed.update(original.path for original in result.deleted)
             if result.issue:
                 (warnings if result.cancelled else failures).append(result.issue)
@@ -636,7 +630,7 @@ def execute_iso(plan, indices, cancellation, report, *, authorization=None, dele
 
     complete = 0
     cancelled = False
-    published_proofs, deleted, retained = [], [], []
+    published_proofs, deleted = [], []
     for index, item in enumerate(rows):
         try:
             _convert(plan, item, cancellation, report, created, record, published_proofs)
@@ -659,10 +653,8 @@ def execute_iso(plan, indices, cancellation, report, *, authorization=None, dele
             warnings.append("Source deletion did not begin because conversion or verification was incomplete")
         else:
             cancelled = _delete_iso_sources(plan, rows, tuple(published_proofs), approval, created,
-                                            cancellation, report, deleted, retained, warnings, failures)
+                                            cancellation, report, deleted, warnings, failures)
     sources.difference_update(str(original.path) for original in deleted)
-    sources.difference_update(path for path, _ in retained)
-    warnings.extend(f"Retained source {path} at {location}" for path, location in retained)
     deleted_bytes = sum(original.stamp.size for original in deleted)
     state = (State.CANCELLED if cancelled else State.FAILED if failures else State.WARNINGS
              if warnings or skipped else State.COMPLETED)
@@ -674,8 +666,8 @@ def execute_iso(plan, indices, cancellation, report, *, authorization=None, dele
                      f"Content verified {len(verified)} · Failed {len(failures)}\n"
                      f"{source_bytes:,} selected source bytes · {output_bytes:,} published bytes\n"
                      f"{len(sources)} source files preserved · {len(deleted)} permanently deleted "
-                     f"({deleted_bytes:,} logical bytes) · {len(retained)} retained in staging",
+                     f"({deleted_bytes:,} logical bytes)",
                      state, committed=bool(committed), recoveries=tuple(dict.fromkeys(recoveries)),
                      verification=(PRESERVATION, *(f"Track content matched: {path}" for path in verified)),
                      kept_sources=tuple(sorted(sources)), deleted_sources=tuple(str(o.path) for o in deleted),
-                     deleted_source_bytes=deleted_bytes, source_recoveries=tuple(path for _, path in retained))
+                     deleted_source_bytes=deleted_bytes)

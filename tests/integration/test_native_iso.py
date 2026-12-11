@@ -1,7 +1,6 @@
 """Opt-in bchunk integration on generated raw CD sectors and known PCM."""
 
 import hashlib
-import json
 import subprocess
 import sys
 import shutil
@@ -175,14 +174,13 @@ class NativeIsoTests(unittest.TestCase):
             self.assertTrue(all(p.total_bytes is None for p in observed))
             output = root / "Mixed-01.iso"
             output.write_bytes(b"old verified destination")
-            previous = hashlib.sha256(output.read_bytes()).hexdigest()
             self.assertIn("Protected", prepare_iso(options, token).candidates[0].issue)
             replacement = prepare_iso(replace(options, replace_existing=True), token)
             authorization = replacement.authorize(replacements=[o.path for o in replacement.candidates[0].outputs])
             result = execute_iso(replacement, {0}, token, lambda _: None, authorization=authorization)
             self.assertEqual(result.state, State.COMPLETED, result)
-            self.assertIn(previous, [hashlib.sha256(Path(path).read_bytes()).hexdigest()
-                                     for path in result.recoveries])
+            self.assertFalse(result.recoveries)
+            self.assertEqual(output.read_bytes(), bytes(2048 * 128))
 
             trial = prepare_iso(replace(options, destination=root / "failed"), token)
 
@@ -207,10 +205,10 @@ class NativeIsoTests(unittest.TestCase):
             self.assertFalse(list((root / "cancelled").iterdir()))
             guarded = prepare_iso(replace(options, replace_existing=True), token)
             authorized = guarded.authorize(replacements=[o.path for o in guarded.candidates[0].outputs])
-            with patch("romprepper.processing.iso.check_replacement_capabilities",
-                       side_effect=UnsafePath("Unsupported replacement capability")):
+            with patch("romprepper.processing.files.os.replace", side_effect=PermissionError("Replacement denied")):
                 refused = execute_iso(guarded, {0}, token, lambda _: None, authorization=authorized)
-            self.assertIn("Unsupported replacement", refused.errors[0])
+            self.assertIn("Replacement denied", refused.errors[0])
+            self.assertEqual(output.read_bytes(), bytes(2048 * 128))
             with patch("romprepper.processing.iso.free_bytes", return_value=0):
                 refused = execute_iso(guarded, {0}, token, lambda _: None, authorization=authorized)
             self.assertIn("storage", refused.errors[0])
@@ -241,7 +239,7 @@ class NativeIsoTests(unittest.TestCase):
                 self.assertEqual(hashlib.file_digest(stream, "sha256").hexdigest(), source_hash)
 
 
-    def test_native_interruption_retains_staged_source_set(self):
+    def test_native_interruption_before_delete_retains_source_set(self):
         with tempfile.TemporaryDirectory() as folder:
             root = Path(folder)
             source = root / "source"
@@ -261,21 +259,14 @@ from romprepper.processing.iso import IsoOptions, prepare_iso, execute_iso
 cue = Path(sys.argv[1])
 token = Cancellation()
 plan = prepare_iso(IsoOptions(cue.parent, individual=cue, delete_sources=True), token)
-with patch("romprepper.processing.source_deletion._unlink_isolated", side_effect=lambda _: os._exit(77)):
+with patch("romprepper.processing.source_deletion._unlink_original", side_effect=lambda *args: os._exit(77)):
     execute_iso(plan, {0}, token, lambda _: None, deletion=plan.deletion_approval({0}))
 """
             launch = subprocess.run([sys.executable, "-c", program, str(cue)], timeout=30)
             self.assertEqual(launch.returncode, 77)
             self.assertEqual(cue.with_suffix(".iso").read_bytes(), logical)
-            self.assertFalse(cue.exists() or binary.exists())
-            restored = set()
-            for journal in source.glob(".romprepper-source-recovery-*"):
-                record = json.loads((journal / "source.json").read_text())
-                name = record["filename"]
-                self.assertEqual((journal / "original").read_bytes(), originals[name])
-                self.assertEqual(set(record["related_sources"]), set(originals))
-                restored.add(name)
-            self.assertEqual(restored, set(originals))
+            self.assertEqual({path.name: path.read_bytes() for path in (cue, binary)}, originals)
+            self.assertFalse(list(source.glob(".romprepper-source-recovery-*")))
 
     def test_native_split_file_layout_matrix(self):
         with tempfile.TemporaryDirectory() as folder:

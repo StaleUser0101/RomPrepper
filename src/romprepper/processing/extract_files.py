@@ -24,10 +24,10 @@ from .operations import Progress, Result, State
 from .plans import Action, Entry, Plan, Request, execute_copy
 from .processes import ProcessFailure, archive_worker_command, run_process
 from .replacement import (
-    RECOVERY_RESERVE, capture_replacement, check_replacement_capabilities, is_recovery_directory,
+    capture_replacement, is_recovery_directory,
 )
 
-from .source_deletion import DeletionApproval, DeletionCancelled, delete_original
+from .source_deletion import DeletionApproval, delete_original
 from .source_recovery import (
     Original, RecoveryInterrupted, SourceApproval, VerifiedOutput, capture_original, recover_original,
     verify_published,
@@ -217,7 +217,7 @@ def _output(source, stamp, path, size, options, cancellation, names, storage, so
     if location.anchor not in storage:
         storage[location.anchor] = _capacity(location.anchor)
     _, block = storage[location.anchor]
-    allocated = ((size + block - 1) // block) * block + (RECOVERY_RESERVE if approved else 0)
+    allocated = ((size + block - 1) // block) * block
     return Candidate(Entry(request, stamp, existing, location.identity, size), location.anchor,
                      approved, location.identity[0], allocated)
 
@@ -339,7 +339,7 @@ def _reserve_staging(items, needed, free, temporary_device, available, block):
         if _destination_stage(item):
             # Staged members become the new files. Protected replacement still uses a copy.
             device = item.outputs[0].device
-            copies = sum(output.allocated - RECOVERY_RESERVE for output in item.outputs if output.replacement)
+            copies = sum(output.allocated for output in item.outputs if output.replacement)
         else:
             device = temporary_device
             copies = sum(((item.manifest[i][1] + block - 1) // block) * block for i in item.members)
@@ -415,19 +415,12 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
         cancellation.check()
         if snapshot(item.source) != item.stamp:
             raise UnsafePath(f"Source changed after preview: {item.source}")
-    checked_replacement_parents = set()
     for output in outputs:
         cancellation.check()
         current = inspect_output(output.path)
         if (current.anchor != output.anchor or current.identity != output.entry.parent_identity
                 or current.existing != output.entry.destination):
             raise UnsafePath(f"Destination changed after preview: {output.path}")
-        if output.replacement and output.path.parent not in checked_replacement_parents:
-            with open_directory(output.path.parent) as descriptor:
-                if directory_identity(descriptor) != current.identity:
-                    raise UnsafePath(f"Destination changed after preview: {output.path}")
-                check_replacement_capabilities(descriptor, cancellation)
-            checked_replacement_parents.add(output.path.parent)
         _case_check(output.path, output.anchor, cancellation, names)
         needed[output.device] += output.allocated
         if output.anchor not in storage:
@@ -585,7 +578,7 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
                     verify_published(verified.get(original.path, ()), cancellation)
             except Cancelled:
                 cancelled = True
-                warnings.append(f"{action} cancelled before relocation.")
+                warnings.append(f"{action} cancelled before source changes.")
             except (OSError, UnsafePath) as error:
                 errors.append(f"{action} did not start: {error}")
             else:
@@ -596,27 +589,24 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
                         cancellation.check()
                         action = "Deleting verified source" if permanent else "Recovering"
                         progress(f"{action}: {item.source.name}")
-                        remove = delete_original if permanent else recover_original
-                        receipt = remove(
-                            plan.options.source, item.original, verified[item.source], plan.id, item.action,
-                            cancellation, approval=source_approval,
-                        )
                         if permanent:
+                            receipt = delete_original(plan.options.source, item.original, verified[item.source],
+                                                      plan.id, cancellation, approval=source_approval)
                             deleted.append(str(item.source))
                             deleted_bytes += item.stamp.size
                             if receipt.warning:
                                 warnings.append(receipt.warning)
                                 break
                         else:
-                            source_recovery.append(str(receipt))
+                            recovery_path = recover_original(plan.options.source, item.original, verified[item.source],
+                                                             plan.id, item.action, cancellation, approval=source_approval)
+                            source_recovery.append(str(recovery_path))
                             moved += 1
                         if cancellation.requested:
                             raise Cancelled("Cancellation requested after deleting a source" if permanent else
                                             "Cancellation requested after a completed source relocation")
                     except Cancelled as error:
                         cancelled = True
-                        if isinstance(error, DeletionCancelled):
-                            source_recovery.append(str(error.path))
                         warnings.append(str(error))
                         break
                     except (OSError, UnsafePath) as error:
@@ -633,9 +623,9 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
         if interrupted:
             source_summary += f" · {interrupted:,} interrupted relocation"
     if permanent:
-        kept = archives - len(deleted) - len(source_recovery)
+        kept = archives - len(deleted)
         source_summary = (f"{len(deleted):,} source archives permanently deleted ({deleted_bytes:,} logical bytes) · "
-                          f"{kept:,} kept in place · {len(source_recovery):,} retained in staging")
+                          f"{kept:,} kept in place")
     protected = sum(item.issue.startswith("Protected:") for item in plan.candidates)
     summary = (f"{extracted:,} archives extracted · {intact:,} archives copied intact · {roms:,} ROMs copied\n"
                f"{len(completed):,} outputs verified · {excluded:,} TXT members excluded · "

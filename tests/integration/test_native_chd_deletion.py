@@ -1,6 +1,5 @@
 """Opt-in end-to-end CHD source deletion on disposable Btrfs fixtures."""
 
-import json
 import shutil
 import subprocess
 import sys
@@ -12,7 +11,7 @@ from unittest.mock import patch
 from chd_fixtures import make_fixtures
 from test_native_chd import track_contents
 from romprepper.processing.cancellation import Cancellation
-from romprepper.processing import chd, source_deletion, source_recovery
+from romprepper.processing import chd, source_deletion
 from romprepper.processing.chd import ChdOptions, execute_chd, prepare_chd
 from romprepper.processing.disc_images import read_disc
 from romprepper.processing.files import UnsafePath, _filesystem_type, open_directory, snapshot
@@ -114,38 +113,38 @@ class NativeDeletionTests(unittest.TestCase):
 
             mixed = cases["mixed"]
             token, plan = prepare(mixed)
-            rename = source_recovery.rename_noreplace
+            unlink = source_deletion._unlink_original
 
             def source_swap(*args):
                 mixed.rename(mixed.with_suffix(".saved"))
                 mixed.write_bytes(b"unexpected displaced contents")
-                return rename(*args)
+                return unlink(*args)
 
-            with patch.object(source_recovery, "rename_noreplace", side_effect=source_swap):
+            with patch.object(source_deletion, "_unlink_original", side_effect=source_swap):
                 swapped = execute(token, plan)
             self.assertEqual(swapped.state, State.FAILED)
             self.assertFalse(swapped.deleted_sources)
-            unexpected, = swapped.source_recoveries
-            self.assertEqual(Path(unexpected).read_bytes(), b"unexpected displaced contents")
+            self.assertFalse(swapped.source_recoveries)
+            self.assertEqual(mixed.read_bytes(), b"unexpected displaced contents")
             self.assertTrue(mixed.with_suffix(".saved").exists())
 
             token, plan = prepare()
-            real_unlink = source_deletion._unlink_isolated
+            real_unlink = source_deletion._unlink_original
 
-            def cancel_after_unlink(isolated):
-                receipt = real_unlink(isolated)
+            def cancel_after_unlink(*args):
+                receipt = real_unlink(*args)
                 token.cancel()
                 return receipt
 
-            with patch.object(source_deletion, "_unlink_isolated", side_effect=cancel_after_unlink):
+            with patch.object(source_deletion, "_unlink_original", side_effect=cancel_after_unlink):
                 partial = execute(token, plan)
             self.assertEqual(partial.state, State.CANCELLED)
             self.assertEqual(partial.deleted_sources, (str(image),))
-            retained, = partial.source_recoveries
-            self.assertEqual(Path(retained).read_bytes(), original_bytes[track])
+            self.assertFalse(partial.source_recoveries)
+            self.assertEqual(track.read_bytes(), original_bytes[track])
             self.assertTrue(Path(partial.completed[0]).is_file())
 
-    def test_process_interruption_preserves_the_complete_isolated_set(self):
+    def test_process_interruption_before_delete_preserves_the_complete_set(self):
         with tempfile.TemporaryDirectory(prefix="romprepper-native-interrupt-") as folder:
             root = Path(folder)
             with open_directory(root) as handle:
@@ -162,20 +161,15 @@ from romprepper.processing.cancellation import Cancellation
 image = Path(sys.argv[1])
 token = Cancellation()
 plan = chd.prepare_chd(chd.ChdOptions(None, individual=image, delete_sources=True), token)
-with patch.object(source_deletion, "_unlink_isolated", side_effect=lambda *args: os._exit(77)):
+with patch.object(source_deletion, "_unlink_original", side_effect=lambda *args: os._exit(77)):
     chd.execute_chd(plan, {0}, token, lambda _: None, deletion=plan.deletion_approval({0}))
 """
             launch = subprocess.run([sys.executable, "-c", program, str(image)], timeout=30)
             self.assertEqual(launch.returncode, 77)
             self.assertTrue(image.with_suffix(".chd").exists())
-            recovered = set()
-            for journal in image.parent.glob(".romprepper-source-recovery-*"):
-                record = json.loads((journal / "source.json").read_text())
-                self.assertEqual(set(record["related_sources"]), set(original))
-                self.assertEqual((journal / "original").read_bytes(), original[record["filename"]])
-                self.assertFalse(Path(record["source"]).exists())
-                recovered.add(record["filename"])
-            self.assertEqual(recovered, set(original))
+            self.assertEqual({p.name: p.read_bytes() for p in image.parent.iterdir() if p.name in original},
+                             original)
+            self.assertFalse(list(image.parent.glob(".romprepper-source-recovery-*")))
 
     def test_real_deletion_layouts(self):
         with tempfile.TemporaryDirectory(prefix="romprepper-native-delete-") as folder:

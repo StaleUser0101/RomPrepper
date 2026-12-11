@@ -1,3 +1,4 @@
+import errno
 import os
 import shutil
 import stat
@@ -73,6 +74,109 @@ class ExtractFilesTests(unittest.TestCase):
         self.assertFalse((self.target / "folder/readme.TXT").exists())
         self.assertTrue(source_zip.exists())
 
+    def test_individual_archive_can_extract_into_missing_subfolder(self):
+        archive = self.zip(("nested/game.rom", b"game"))
+        original = archive.read_bytes()
+        destination = self.source / "nested-output"
+        with self.assertRaisesRegex(UnsafePath, "separate source"):
+            self.prepare(destination=destination, recursive=True)
+        plan = self.prepare(destination=destination, individual=archive)
+        self.assertFalse(destination.exists())
+        result = self.execute(plan)
+        self.assertEqual(result.state, State.COMPLETED, result.errors)
+        self.assertEqual((plan.root / "nested/game.rom").read_bytes(), b"game")
+        self.assertEqual(archive.read_bytes(), original)
+
+    def test_new_members_reuse_verified_destination_staging(self):
+        self.zip(("nested/game.rom", b"game"))
+        plan = self.prepare()
+        reader = engine._archive
+        staged = []
+
+        def record(source, cancellation, stage):
+            digests = reader(source, cancellation, stage)
+            metadata = (stage / "0").stat()
+            staged.append((metadata.st_dev, metadata.st_ino))
+            self.assertEqual(Path(os.readlink(stage)).parent, plan.candidates[0].outputs[0].anchor)
+            return digests
+
+        with (patch.object(engine, "_archive", side_effect=record),
+              patch.object(engine, "_write_member", side_effect=AssertionError("Unexpected publication copy"))):
+            result = self.execute(plan)
+        self.assertEqual(result.state, State.COMPLETED, result.errors)
+        published = (self.target / "nested/game.rom").stat()
+        self.assertEqual(staged, [(published.st_dev, published.st_ino)])
+        self.assertFalse(list(self.root.glob(".romprepper-extract-*")))
+
+    def test_cross_mount_publication_falls_back_to_verified_copy(self):
+        self.zip(("game.rom", b"safe copy"))
+        plan = self.prepare()
+        publish = engine.publish_output
+
+        def cross_mount(*args, **kwargs):
+            if kwargs.get("prepared"):
+                raise OSError(errno.EXDEV, "Fixture mount boundary")
+            return publish(*args, **kwargs)
+
+        with patch.object(engine, "publish_output", side_effect=cross_mount) as attempts:
+            result = self.execute(plan)
+        self.assertEqual(attempts.call_count, 2)
+        self.assertEqual(result.state, State.COMPLETED, result.errors)
+        self.assertEqual((self.target / "game.rom").read_bytes(), b"safe copy")
+        self.assertFalse(list(self.root.glob(".romprepper-extract-*")))
+
+    def test_destination_conflict_after_staging_preserves_existing_bytes(self):
+        archive = self.zip(("game.rom", b"output"))
+        original = archive.read_bytes()
+        self.target.mkdir(parents=True)
+        output = self.target / "game.rom"
+        plan = self.prepare()
+
+        def occupy(progress):
+            if progress.current == "Publishing game.rom":
+                output.write_bytes(b"existing")
+
+        result = engine.execute_extract(plan, plan.initial_selection, self.token, occupy)
+        self.assertEqual(result.state, State.FAILED, result.errors)
+        self.assertFalse(result.completed)
+        self.assertEqual(output.read_bytes(), b"existing")
+        self.assertEqual(archive.read_bytes(), original)
+        self.assertFalse(list(self.target.glob(".romprepper-extract-*")))
+
+    def test_corrupt_excluded_zip_member_blocks_publication(self):
+        archive = self.source / "stored.zip"
+        payload = b"fixture TXT payload for CRC test"
+        with zipfile.ZipFile(archive, "w", zipfile.ZIP_STORED) as stream:
+            stream.writestr("game.rom", b"valid ROM")
+            stream.writestr("excluded.txt", payload)
+        corrupt = archive.read_bytes().replace(payload, b"X" * len(payload))
+        archive.write_bytes(corrupt)
+        plan = self.prepare()
+        result = self.execute(plan)
+        self.assertEqual(result.state, State.FAILED, result.errors)
+        self.assertIn("CRC", result.errors[0])
+        self.assertFalse(self.destination.exists())
+        self.assertEqual(archive.read_bytes(), corrupt)
+
+    @unittest.skipUnless(shutil.which("7z"), "real 7z fixture writer unavailable")
+    def test_corrupt_7z_blocks_publication_without_standalone_check(self):
+        payload = b"fixture ROM payload for 7z CRC test"
+        (self.root / "game.rom").write_bytes(payload)
+        archive = self.source / "stored.7z"
+        subprocess.run(["7z", "a", "-mx=0", str(archive), "game.rom"], cwd=self.root,
+                       check=True, stdout=subprocess.DEVNULL)
+        original = archive.read_bytes()
+        corrupt = original.replace(payload, b"X" * len(payload))
+        self.assertNotEqual(corrupt, original)
+        archive.write_bytes(corrupt)
+        plan = self.prepare()
+        self.assertEqual(plan.initial_selection, {0})
+        result = self.execute(plan)
+        self.assertEqual(result.state, State.FAILED, result.errors)
+        self.assertIn("CRC", result.errors[0])
+        self.assertFalse(self.destination.exists())
+        self.assertEqual(archive.read_bytes(), corrupt)
+
     def test_progress_counts_published_files_and_stops_on_cancellation(self):
         archive = self.zip(("first.rom", b"1"), ("second.rom", b"2"))
         original = archive.read_bytes()
@@ -146,7 +250,7 @@ class ExtractFilesTests(unittest.TestCase):
                 self.assertTrue(plan.candidates[0].issue)
                 self.assertFalse(self.destination.exists())
 
-    def test_protected_replacement_keeps_recovery_and_stale_source_refused(self):
+    def test_authorized_replacement_and_stale_source_refusal(self):
         archive = self.zip(("inside.rom", b"new"))
         self.target.mkdir(parents=True)
         target = self.target / "inside.rom"
@@ -157,7 +261,7 @@ class ExtractFilesTests(unittest.TestCase):
             self.execute(plan)
         result = self.execute(plan, authorization=plan.authorize(replacements=[target]))
         self.assertEqual(target.read_bytes(), b"new")
-        self.assertEqual(Path(result.recoveries[0]).read_bytes(), b"before")
+        self.assertFalse(result.recoveries)
         plan = self.prepare(replace_existing=True)
         archive.write_bytes(b"changed")
         with self.assertRaisesRegex(UnsafePath, "Source changed"):
@@ -203,7 +307,7 @@ class ExtractFilesTests(unittest.TestCase):
         self.assertIn("Unexpected", result.errors[0])
 
     @unittest.skipUnless(shutil.which("bsdtar"), "real 7z fixture writer unavailable")
-    def test_real_7z_and_zip_with_optional_standalone_integrity_tool(self):
+    def test_real_7z_and_zip_without_redundant_integrity_tool(self):
         fixture = self.root / "a.rom"
         fixture.write_bytes(b"7z fixture" * 500)
         source = self.source / "real.7z"
@@ -212,11 +316,11 @@ class ExtractFilesTests(unittest.TestCase):
         original = source.read_bytes()
         self.zip(("zipped.rom", b"zip fixture"))
         program = os.environ.get("ROMPREPPER_TEST_7ZIP", "")
-        plan = self.prepare(sevenzip_path=program)
+        with patch.object(engine, "detect", side_effect=AssertionError("Ordinary extraction must not probe 7-Zip")):
+            plan = self.prepare(sevenzip_path=program)
         self.assertEqual(len(plan.initial_selection), 2)
         self.assertFalse(self.destination.exists())
-        if program:
-            self.assertEqual(plan.sevenzip, program)
+        self.assertFalse(plan.sevenzip)
         result = self.execute(plan)
         self.assertEqual(result.state, State.COMPLETED, result.errors)
         self.assertEqual((self.target / "a.rom").read_bytes(), fixture.read_bytes())

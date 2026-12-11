@@ -21,7 +21,7 @@ def confirm_output_replacement(parent, kind, path):
     dialog.setIcon(QMessageBox.Icon.Question)
     dialog.setTextFormat(Qt.TextFormat.PlainText)
     dialog.setText(f"Replace the {kind} at {path}?")
-    dialog.setInformativeText("The previous file will be preserved for recovery beside the output. "
+    dialog.setInformativeText("The previous file will be overwritten after the new file is ready. "
                               "Cancel to choose another filename.")
     dialog.setStandardButtons(QMessageBox.StandardButton.Yes | QMessageBox.StandardButton.Cancel)
     dialog.setDefaultButton(QMessageBox.StandardButton.Cancel)

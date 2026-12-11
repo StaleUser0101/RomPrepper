@@ -42,6 +42,9 @@ class GameTransferTests(unittest.TestCase):
                                 self.token, lambda _: None, **kwargs)
 
     def test_csv_legacy_and_native_compatibility(self):
+        legacy = Path(__file__).resolve().parents[1] / "lists" / "arcade-bit.csv"
+        if legacy.is_file():
+            self.assertEqual(len(read_requests(legacy, self.token)[0]), 444)
         for bom in (True, False):
             self.names("filename", "", ' Pöké, "A".v2 ', "track.v1", "plain", "plain", bom=bom)
             self.assertEqual(read_requests(self.csv, self.token)[0],
@@ -201,10 +204,8 @@ class GameTransferTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsafePath, "Confirm"):
             self.execute(plan)
         result = self.execute(plan, authorization=plan.authorize(replacements=[target]))
-        previous, = list(self.destination.glob(".romprepper-recovery-*/previous"))
         self.assertIn("1 verified", result.summary)
-        self.assertIn(str(previous), result.summary)
-        self.assertEqual(previous.read_bytes(), old)
+        self.assertFalse(result.recoveries)
         self.assertEqual(hash_file(source, self.token), hash_file(target, self.token))
 
     def test_partial_write_error_and_cancellation_keep_completed_outputs(self):
@@ -256,4 +257,4 @@ class GameTransferTests(unittest.TestCase):
         self.assertTrue(export_missing(plan, output, self.token, confirm_replace=lambda _: True,
                                        on_recovery=recovery.append))
         self.assertEqual(output.read_bytes(), b"\xef\xbb\xbf")
-        self.assertEqual(recovery[0].read_bytes(), old)
+        self.assertEqual(recovery, [])

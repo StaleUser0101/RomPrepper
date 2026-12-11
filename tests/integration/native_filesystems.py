@@ -14,7 +14,7 @@ from contextlib import contextmanager
 from pathlib import Path
 from unittest.mock import patch
 
-from romprepper.processing import files, replacement
+from romprepper.processing import files
 from romprepper.processing.cancellation import Cancellation, Cancelled
 from romprepper.processing.extract_files import ExtractOptions, execute_extract, prepare_extract
 from romprepper.processing.game_lists import ListOptions, create_list, prepare_list
@@ -185,62 +185,28 @@ def check_primitives(root, filesystem):
     old = root / "replacement"
     old.write_bytes(b"old")
     expected = files.snapshot(old)
-    if fat:
-        with rejected(files.UnsafePath):
-            publish(old.name, old=expected)
-        require(old.read_bytes() == b"old", "Replacement refusal changed original")
-        require(not list(root.glob(".romprepper-recovery-*")), "Refused operation created a recovery journal")
-        publish("replacement alternative")
-        print("protected replacement: unsupported by policy; unused name works")
-    else:
-        with timed("protected replacement"):
-            previous = publish(old.name, old=expected)
-        require(old.read_bytes() == b"verified fixture" and previous.read_bytes() == b"old",
-                "Replacement or preservation content differs")
-        require(previous.stat().st_ino == expected.inode, "Previous file identity changed")
-        metadata = json.loads((previous.parent / "recovery.json").read_bytes())
-        require(metadata["previous_sha256"] == digest(previous), "Recovery checksum mismatch")
-        require((previous.parent / "completed.json").is_file(), "Missing completion record")
-        with rejected((FileExistsError, files.UnsafePath)):
-            replacement.restore_previous(previous.parent, old, Cancellation())
-        restored = root / "restored"
-        replacement.restore_previous(previous.parent, restored, Cancellation())
-        require(restored.read_bytes() == b"old", "Restored content differs")
+    history = root / (".romprepper-recovery-" + "a" * 32)
+    history.mkdir()
+    (history / "previous").write_bytes(b"historical recovery")
+    with timed("authorized replacement"):
+        publish(old.name, old=expected)
+    require(old.read_bytes() == b"verified fixture", "Replacement content differs")
+    require(list(root.glob(".romprepper-recovery-*")) == [history], "Replacement created a recovery journal")
+    require((history / "previous").read_bytes() == b"historical recovery", "Historical recovery changed")
 
-        target = root / "replacement race"
-        target.write_bytes(b"before race")
+    old.write_bytes(b"before error")
+    with patch.object(os, "replace", side_effect=PermissionError("denied")), rejected(PermissionError):
+        publish(old.name, old=files.snapshot(old))
+    require(old.read_bytes() == b"before error", "Failed replacement lost the previous file")
 
-        def recreate(source, destination, **kwargs):
-            if source == "staged" and destination == target.name:
-                target.write_bytes(b"foreign")
-            return link(source, destination, **kwargs)
+    token = Cancellation()
+    def cancel_write(stream):
+        stream.write(b"cancelled")
+        token.cancel()
 
-        with patch.object(os, "link", side_effect=recreate), rejected(files.UnsafePath):
-            publish(target.name, old=files.snapshot(target))
-        require(target.read_bytes() == b"foreign", "Replacement overwrote a late occupant")
-        require(any(path.read_bytes() == b"before race" for path in
-                    root.glob(".romprepper-recovery-*/previous")), "Replacement race lost the original")
-
-        target = root / "replacement cancellation"
-        target.write_bytes(b"before cancellation")
-        token = Cancellation()
-
-        def cancel_after_displacement(*args):
-            rename(*args)
-            token.cancel()
-
-        with patch.object(replacement, "_rename_noreplace", side_effect=cancel_after_displacement), rejected(Cancelled):
-            publish(target.name, token, old=files.snapshot(target))
-        require(not target.exists(), "Cancelled replacement unexpectedly committed")
-        require(any(path.read_bytes() == b"before cancellation" for path in
-                    root.glob(".romprepper-recovery-*/previous")), "Cancellation lost the previous file")
-
-        root.chmod(0o500)
-        try:
-            with rejected(PermissionError):
-                publish("permission denied")
-        finally:
-            root.chmod(0o700)
+    with rejected(Cancelled):
+        files.publish_output(old, files.snapshot(old), identity, token, cancel_write, replacement=True)
+    require(old.read_bytes() == b"before error", "Cancelled replacement lost the previous file")
 
     require(not list(root.rglob(".romprepper-*.tmp")), "Temporary publication file remains")
 
@@ -386,6 +352,8 @@ def main():
     parser.add_argument("--disposable-destination", required=True, type=Path)
     parser.add_argument("--filesystem", required=True, choices=("btrfs", "vfat", "exfat", "ext4"))
     parser.add_argument("--sevenzip", default="", help="Optional path to an existing trusted 7-Zip executable")
+    parser.add_argument("--verify-source-operations", action="store_true",
+                        help="Also test source deletion and disc operations with chdman and bchunk")
     args = parser.parse_args()
     destination_mount(args.disposable_destination, args.filesystem)
     with tempfile.TemporaryDirectory(prefix="romprepper-source-") as source:
@@ -398,6 +366,11 @@ def main():
             root = Path(output)
             check_primitives(root, args.filesystem)
             check_workflows(root, fixtures, args.sevenzip, args.filesystem)
+            if args.verify_source_operations:
+                from safety_operations import check_verified_operations
+                operations = root / "verified operations"
+                operations.mkdir()
+                check_verified_operations(operations)
     require(not any(args.disposable_destination.iterdir()), "Disposable destination is no longer empty")
     print("passed: fixture cleanup")
 

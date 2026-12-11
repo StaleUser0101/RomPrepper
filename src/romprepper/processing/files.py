@@ -26,6 +26,8 @@ if _RENAME is not None:
     _RENAME.argtypes = [ctypes.c_int, ctypes.c_char_p, ctypes.c_int, ctypes.c_char_p, ctypes.c_uint]
     _RENAME.restype = ctypes.c_int
 
+BTRFS_SUPER_MAGIC = 0x9123683E
+EXT4_SUPER_MAGIC = 0xEF53
 MSDOS_SUPER_MAGIC = 0x4D44
 EXFAT_SUPER_MAGIC = 0x2011BAB0
 FAT_FILE_LIMIT = (1 << 32) - 1
@@ -356,7 +358,7 @@ def publish_output(path, expected, parent_identity, cancellation, write, *, repl
     if expected is not None and not replacement:
         raise FileExistsError("Replacement requires explicit authorization")
     if expected is not None:
-        from .replacement import capture_replacement, check_replacement_capabilities, protected_replace
+        from .replacement import capture_replacement
 
         if approval is None:
             approval = capture_replacement(path, expected, cancellation)
@@ -369,8 +371,6 @@ def publish_output(path, expected, parent_identity, cancellation, write, *, repl
         filesystem = _filesystem_type(directory)
         _validate_destination_name(filesystem, path.name)
         _validate_destination_size(filesystem, expected_size)
-        if expected is not None:
-            check_replacement_capabilities(directory, cancellation)
         staging = (_written_output(directory, filesystem, write) if prepared is None else
                    _prepared_output(*prepared, cancellation, filesystem, expected_size))
         with staging as (stage_directory, name, written):
@@ -403,4 +403,9 @@ def publish_output(path, expected, parent_identity, cancellation, write, *, repl
                         raise PublishedOutputError(f"Output was published to {path}, but its directory "
                                                    f"could not be synced: {error}") from error
                 else:
-                    return protected_replace(path, current, name, staged, approval, cancellation)
+                    os.replace(name, path.name, src_dir_fd=stage_directory, dst_dir_fd=current)
+                    try:
+                        _sync_destination(current)
+                    except OSError as error:
+                        raise PublishedOutputError(f"Replacement was published to {path}, but its directory "
+                                                   f"could not be synced: {error}") from error

@@ -20,7 +20,7 @@ from .game_folders import GameTree, inspect_playlist, inspect_tree, is_game_fold
 from .game_lists import _write_and_verify, inspect_output
 from .operations import Progress, Result, State
 from .plans import Action, Entry, Plan, Request, execute_copy
-from .replacement import RECOVERY_RESERVE, Replacement, capture_replacement, is_recovery_directory
+from .replacement import Replacement, capture_replacement, is_recovery_directory
 
 LEGACY_HEADERS = frozenset({
     "filename", "file", "name", "basename", "file_name", "file name", "filename without extension",
@@ -259,7 +259,7 @@ def _candidate(options, source, stamp, cancellation, names, storage, directories
         if location.anchor not in storage:
             storage[location.anchor] = _capacity(location.anchor)
         _, block = storage[location.anchor]
-        allocated = ((stamp.size + block - 1) // block) * block + (RECOVERY_RESERVE if existing else 0)
+        allocated = ((stamp.size + block - 1) // block) * block
     except (OSError, UnsafePath) as error:
         issue = str(error)
     identity = location.identity if location else None

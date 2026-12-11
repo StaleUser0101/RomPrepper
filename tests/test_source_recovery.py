@@ -283,7 +283,7 @@ from romprepper.systems import GameSystem, ArchiveMethod
 root = Path(sys.argv[1])
 system = GameSystem("12345678-1234-4234-8234-123456789abc", "Games", "games", (".rom",), ArchiveMethod.EXTRACT)
 token = Cancellation()
-r._check_filesystem = lambda _: None
+r._check_filesystem = lambda _parent, **_kwargs: None
 plan = e.prepare_extract(e.ExtractOptions(root / "source", root / "output", system, move_sources=True), token)
 move = r.rename_noreplace
 def crash(*args):

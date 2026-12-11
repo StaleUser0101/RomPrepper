@@ -68,8 +68,7 @@ class M3uUiTests(unittest.TestCase):
                     destination = system / "雪 Game (USA).m3u" / "雪 Game (USA).m3u"
                     self.assertEqual(destination.read_text(), "\n".join(names) + "\n")
                     self.assertFalse(folder.exists())
-                    previous = Path(window.operations.result.recoveries[0])
-                    self.assertEqual(previous.read_text(), "previous")
+                    self.assertFalse(window.operations.result.recoveries)
                     app.activeModalWidget().reject()
                     tool.actions[0].click()
                     self.wait_for(app, lambda: window.operations.state is State.READY)

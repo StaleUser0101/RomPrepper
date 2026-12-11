@@ -126,7 +126,7 @@ def _confirm_replacements(parent, paths):
     dialog.setWindowTitle("Replace destination files?")
     layout = QVBoxLayout(dialog)
     layout.addWidget(label(
-        f"Selected for replacement: {len(paths):,}. Previous files will be preserved for recovery.", wrap=True,
+        f"Selected for replacement: {len(paths):,}. Previous files will be overwritten after their replacements are ready.", wrap=True,
     ))
     listing = _read_only("Affected destination paths", "\n".join(map(str, paths)))
     layout.addWidget(listing)
@@ -360,7 +360,7 @@ class TransferForm(ToolForm):
         if any(len(self.plan.matches[group]) > 1 for group in row.groups):
             details.append("Multiple source candidates match this request. Check the files you want to copy.")
         if row.replacement:
-            details.append("Replacing this file requires confirmation. Its previous version will be retained.")
+            details.append("Replacing this file requires confirmation.")
         self._match_details = "\n".join(details)
         self._sync_details()
 

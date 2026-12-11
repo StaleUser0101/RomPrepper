@@ -121,7 +121,7 @@ class LibraryPlaylistTests(unittest.TestCase):
         fresh = self.plan(game)
         result = self.execute(fresh, fresh.authorize(replacements=fresh.replacements))
         self.assertEqual(result.state, State.COMPLETED, result.errors)
-        self.assertEqual(Path(result.recoveries[0]).read_text(), "previous")
+        self.assertFalse(result.recoveries)
 
     def test_cancellation_after_publication_keeps_game_and_playlist(self):
         game = self.game("Game")

@@ -78,40 +78,42 @@ class SourceDeletionTests(unittest.TestCase):
         self.assertFalse(eligible.exists())
         self.assertIn("TXT", " ".join(report.warnings))
 
-    def test_cancellation_after_isolation_retains_contents_and_stops(self):
+    def test_cancellation_before_unlink_keeps_sources_in_place(self):
         path = self.archive("first.zip")
         second = self.archive("second.zip")
         before = path.read_bytes()
         plan = self.plan()
-        rename = source_recovery.rename_noreplace
+        unlink = source_deletion._unlink_original
 
-        def cancel_after_move(*args):
-            rename(*args)
+        def cancel_before_unlink(*args):
             self.token.cancel()
+            return unlink(*args)
 
-        with patch.object(source_recovery, "rename_noreplace", side_effect=cancel_after_move):
+        with patch.object(source_deletion, "_unlink_original", side_effect=cancel_before_unlink):
             result = self.execute(plan)
         self.assertEqual(result.state, State.CANCELLED)
         self.assertFalse(result.deleted_sources)
-        self.assertEqual(Path(result.source_recoveries[0]).read_bytes(), before)
+        self.assertFalse(result.source_recoveries)
+        self.assertEqual(path.read_bytes(), before)
         self.assertTrue(second.exists())
 
     def test_source_swap_preserves_unexpected_bytes(self):
         path = self.archive("first.zip")
         second = self.archive("second.zip")
         plan = self.plan()
-        rename = source_recovery.rename_noreplace
+        unlink = source_deletion._unlink_original
 
         def swap(*args):
             path.rename(path.with_suffix(".saved"))
             path.write_bytes(b"other inode")
-            rename(*args)
+            return unlink(*args)
 
-        with patch.object(source_recovery, "rename_noreplace", side_effect=swap):
+        with patch.object(source_deletion, "_unlink_original", side_effect=swap):
             result = self.execute(plan)
         self.assertEqual(result.state, State.FAILED)
         self.assertFalse(result.deleted_sources)
-        self.assertEqual(Path(result.source_recoveries[0]).read_bytes(), b"other inode")
+        self.assertFalse(result.source_recoveries)
+        self.assertEqual(path.read_bytes(), b"other inode")
         self.assertTrue(path.with_suffix(".saved").exists())
         self.assertTrue(second.exists())
 
@@ -155,7 +157,7 @@ class SourceDeletionTests(unittest.TestCase):
         self.assertTrue(second.exists())
         self.assertFalse(result.source_recoveries)
 
-    def test_interruption_before_unlink_keeps_manually_recoverable_bytes(self):
+    def test_interruption_before_unlink_preserves_bytes_in_place(self):
         original = self.archive("game.zip")
         payload = original.read_bytes()
         program = r"""
@@ -172,7 +174,7 @@ options = extract_files.ExtractOptions(root / "source", root / "output", system,
 token = Cancellation()
 unlink = os.unlink
 def interrupt(name, *args, **kwargs):
-    if name == "original":
+    if name == "game.zip":
         os._exit(77)
     return unlink(name, *args, **kwargs)
 
@@ -184,9 +186,5 @@ with patch.object(source_recovery, "_check_filesystem"):
         run = subprocess.run([sys.executable, "-c", program, str(self.root)], env=os.environ,
                              check=False, timeout=20)
         self.assertEqual(run.returncode, 77)
-        journal, = self.source.glob(".romprepper-source-recovery-*")
-        self.assertFalse(original.exists())
-        self.assertEqual((journal / "original").read_bytes(), payload)
-        restored = self.source / "restored.zip"
-        source_recovery.restore_original(journal, restored, self.token)
-        self.assertEqual(restored.read_bytes(), payload)
+        self.assertEqual(original.read_bytes(), payload)
+        self.assertFalse(list(self.source.glob(".romprepper-source-recovery-*")))

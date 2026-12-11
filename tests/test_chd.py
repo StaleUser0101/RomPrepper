@@ -286,7 +286,7 @@ class ChdTests(unittest.TestCase):
         auth = plan.authorize(replacements=(target,))
         result = self.execute(plan, authorization=auth)
         self.assertEqual(result.state, State.COMPLETED, result.errors)
-        self.assertEqual(Path(result.recoveries[0]).read_bytes(), b"previous")
+        self.assertFalse(result.recoveries)
         self.assertIn("integrity passed", result.verification[0])
         self.assertTrue(cue.exists() and track.exists())
 

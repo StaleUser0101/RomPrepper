@@ -173,7 +173,7 @@ class IsoTests(unittest.TestCase):
                 self.assertEqual(list(self.destination.iterdir()), [])
                 self.assertTrue(self.binary.exists())
 
-    def test_protected_replacement_requires_exact_authorization_and_keeps_old_bytes(self):
+    def test_replacement_requires_exact_authorization(self):
         self.destination.mkdir()
         output = self.destination / f"{self.cue.stem}-01.iso"
         output.write_bytes(b"previous")
@@ -185,7 +185,7 @@ class IsoTests(unittest.TestCase):
         result = self.execute(plan, authorization=plan.authorize(replacements=(output,)))
         self.assertEqual(result.state, State.COMPLETED, result)
         self.assertEqual(output.read_bytes(), self.payloads[0])
-        self.assertEqual(Path(result.recoveries[0]).read_bytes(), b"previous")
+        self.assertFalse(result.recoveries)
 
     def test_partial_publication_preserves_committed_track_and_sources(self):
         from romprepper.processing.iso import publish_output
@@ -295,21 +295,21 @@ class IsoTests(unittest.TestCase):
 
     @patch("romprepper.processing.source_recovery._check_filesystem")
     def test_cancel_after_descriptor_unlink_reports_retained_bin(self, _filesystem):
-        from romprepper.processing.source_deletion import _unlink_isolated
+        from romprepper.processing.source_deletion import _unlink_original
         plan = self.preview(delete_sources=True, destination=self.destination)
         original_bin = self.binary.read_bytes()
 
-        def unlink_and_cancel(entry):
-            receipt = _unlink_isolated(entry)
+        def unlink_and_cancel(*args):
+            receipt = _unlink_original(*args)
             self.cancellation.cancel()
             return receipt
 
-        with patch("romprepper.processing.source_deletion._unlink_isolated", side_effect=unlink_and_cancel):
+        with patch("romprepper.processing.source_deletion._unlink_original", side_effect=unlink_and_cancel):
             result = self.execute(plan, deletion=plan.deletion_approval({0}))
         self.assertEqual(result.state, State.CANCELLED, result)
         self.assertEqual(result.deleted_sources, (str(self.cue),))
-        self.assertEqual(len(result.source_recoveries), 1)
-        self.assertEqual(Path(result.source_recoveries[0]).read_bytes(), original_bin)
+        self.assertFalse(result.source_recoveries)
+        self.assertEqual(self.binary.read_bytes(), original_bin)
 
     @patch("romprepper.processing.source_recovery._check_filesystem")
     def test_recursive_shared_reference_preserves_complete_source_set(self, _filesystem):
@@ -325,27 +325,27 @@ class IsoTests(unittest.TestCase):
         self.assertFalse(result.deleted_sources)
 
     @patch("romprepper.processing.source_recovery._check_filesystem")
-    def test_source_swap_during_isolation_retains_unexpected_entry(self, _filesystem):
-        from romprepper.processing.source_recovery import rename_noreplace
+    def test_source_swap_before_unlink_retains_unexpected_entry(self, _filesystem):
+        from romprepper.processing.source_deletion import _unlink_original
         plan = self.preview(delete_sources=True)
 
-        def swap(parent, name, recovery, target):
-            if name == self.cue.name:
-                self.cue.rename(self.source / "displaced-copy.txt")
-                self.cue.write_bytes(b"unexpected")
-            return rename_noreplace(parent, name, recovery, target)
+        def swap(*args):
+            self.cue.rename(self.source / "displaced-copy.txt")
+            self.cue.write_bytes(b"unexpected")
+            return _unlink_original(*args)
 
-        with patch("romprepper.processing.source_recovery.rename_noreplace", side_effect=swap):
+        with patch("romprepper.processing.source_deletion._unlink_original", side_effect=swap):
             result = self.execute(plan, deletion=plan.deletion_approval({0}))
         self.assertEqual(result.state, State.FAILED, result)
         self.assertFalse(result.deleted_sources)
-        self.assertEqual(Path(result.source_recoveries[0]).read_bytes(), b"unexpected")
+        self.assertFalse(result.source_recoveries)
+        self.assertEqual(self.cue.read_bytes(), b"unexpected")
         self.assertTrue(self.binary.exists())
 
     def test_refuses_deletion_on_unsupported_filesystem_or_disabled_verification(self):
         with patch("romprepper.processing.source_recovery._filesystem_type", return_value=0):
             plan = self.preview(delete_sources=True, destination=self.destination)
-        self.assertIn("only on Btrfs", plan.candidates[0].deletion_issue)
+        self.assertIn("unavailable on this filesystem", plan.candidates[0].deletion_issue)
         result = self.execute(plan, deletion=plan.deletion_approval({0}))
         self.assertEqual(result.state, State.WARNINGS)
         self.assertTrue(self.cue.exists() and self.binary.exists())

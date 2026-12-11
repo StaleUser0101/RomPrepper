@@ -28,7 +28,7 @@ from .game_transfer import _case_check, conflicting_paths
 from .operations import Progress, Result, State
 from .plans import Action, Entry, Plan, Request
 from .processes import ProcessFailure, run_process
-from .replacement import Replacement, capture_replacement, check_replacement_capabilities
+from .replacement import Replacement, capture_replacement
 from .source_deletion import DeletionApproval, delete_source_group
 from .source_recovery import Original, VerifiedOutput, verify_published
 
@@ -482,13 +482,13 @@ def _convert(plan, item, cancellation, report, created):
         if item.replacement:
             if expected.existing.links != 1:
                 raise UnsafePath("Protected replacement requires an output with exactly one link")
-            check_replacement_capabilities(directory, cancellation)
         anchored = Path(f"/proc/{os.getpid()}/fd/{directory}")
         with tempfile.TemporaryDirectory(prefix=".romprepper-chd-", dir=anchored) as folder:
             stage_fd = os.open(Path(folder).name, os.O_RDONLY | os.O_DIRECTORY | os.O_NOFOLLOW, dir_fd=directory)
             try:
                 stage = Path(f"/proc/{os.getpid()}/fd/{stage_fd}")
-                if os.fstat(stage_fd).st_mode & 0o077:
+                stage_info = os.fstat(stage_fd)
+                if stage_info.st_uid != os.geteuid() or stage_info.st_mode & 0o022:
                     raise UnsafePath("Mount options must allow private disc staging directories")
                 names, copied = [], []
                 for index, (source, stamp) in enumerate(disc.files, 1):
@@ -644,7 +644,7 @@ def execute_chd(plan, indices, cancellation, report, *, authorization=None, dele
     fully_verified = 0
     cancelled = False
     created, proofs = {}, {}
-    removed, deleted, retained = set(), [], []
+    removed, deleted = set(), []
     for row in rows:
         for _, stamp in row.inputs:
             source_sizes[stamp.identity] = stamp.size
@@ -683,10 +683,11 @@ def execute_chd(plan, indices, cancellation, report, *, authorization=None, dele
         if cancelled or errors or len(completed) != len(rows) or any(item.path not in proofs for item in eligible):
             warnings.append("Source deletion did not begin because conversion or verification was incomplete")
         else:
-            def validate(isolated):
+            def validate(deleted_paths):
                 cancellation.check()
-                plan.ownership.revalidate(plan.options.source, cancellation, removed=removed | isolated, created=created)
-                for path in isolated:
+                plan.ownership.revalidate(plan.options.source, cancellation, removed=removed | deleted_paths,
+                                          created=created)
+                for path in deleted_paths:
                     if snapshot(path) is not None:
                         raise UnsafePath(f"An original pathname was recreated during deletion: {path}")
 
@@ -700,11 +701,9 @@ def execute_chd(plan, indices, cancellation, report, *, authorization=None, dele
                 for item in eligible:
                     report(Progress(f"Deleting verified source files: {item.path.name}", estimate_remaining=False, immediate=True))
                     result = delete_source_group(
-                        plan.options.source, item.originals, (proofs[item.path],), plan.id,
-                        f"CHD {item.disc.kind}", cancellation, approval=deletion, revalidate=validate,
+                        plan.options.source, item.originals, (proofs[item.path],), plan.id, cancellation, approval=deletion, revalidate=validate,
                     )
                     deleted.extend(result.deleted)
-                    retained.extend(result.retained)
                     removed.update(original.path for original in result.deleted)
                     if result.issue:
                         if result.cancelled:
@@ -721,11 +720,7 @@ def execute_chd(plan, indices, cancellation, report, *, authorization=None, dele
             except (OSError, UnsafePath) as error:
                 errors.append(f"Source deletion refused: {error}")
     deleted_bytes = sum(original.stamp.size for original in deleted)
-    # Interrupted bytes are reported with their staging path rather than as deleted.
-    retained_originals = {source for source, _ in retained}
-    kept = {str(path) for item in rows for path, _ in item.inputs
-            if path not in removed and str(path) not in retained_originals} if plan.ownership else set()
-    warnings.extend(f"Retained source {source} at {location}" for source, location in retained)
+    kept = {str(path) for item in rows for path, _ in item.inputs if path not in removed} if plan.ownership else set()
     skipped.extend(f"{item.path.name}: {item.issue}" for item in plan.candidates if item.issue)
     source_bytes = sum(source_sizes.values())
     state = State.CANCELLED if cancelled else State.FAILED if errors else State.WARNINGS if skipped or warnings else State.COMPLETED
@@ -734,10 +729,10 @@ def execute_chd(plan, indices, cancellation, report, *, authorization=None, dele
         summary=f"Selected {len(rows):,} · Converted {len(completed):,} · Integrity verified {fully_verified:,} · Skipped {len(skipped):,} · Failed {len(errors):,}\n"
                 f"{source_bytes:,} selected source bytes (unique files) · {output_bytes:,} published CHD bytes\n"
                 + (f"{len(deleted):,} source files permanently deleted ({deleted_bytes:,} logical bytes) · "
-                   f"{len(set(kept)):,} kept in place · {len(retained):,} retained in staging"
+                   f"{len(set(kept)):,} kept in place"
                    if plan.ownership else "All originals retained. No source space reclaimed."),
         state=state, committed=bool(completed), recoveries=tuple(recoveries),
         verification=tuple((*verification, *notes)), source_bytes=source_bytes, output_bytes=output_bytes,
         deleted_sources=tuple(str(original.path) for original in deleted), deleted_source_bytes=deleted_bytes,
-        kept_sources=tuple(sorted(set(kept))), source_recoveries=tuple(location for _, location in retained),
+        kept_sources=tuple(sorted(kept)),
     )

@@ -20,7 +20,7 @@ from .plans import Plan
 from .replacement import Replacement, capture_replacement, is_recovery_directory
 
 EXTENSION = re.compile(r"\.?[^\W_][\w+-]*")
-REPLACEMENT_NOTICE = "This CSV exists. Confirm replacement to preserve the previous file for recovery, or choose another filename."
+REPLACEMENT_NOTICE = "This CSV exists. Confirm replacement to overwrite it, or choose another filename."
 
 
 class FilterMode(StrEnum):

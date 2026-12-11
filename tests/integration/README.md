@@ -16,7 +16,7 @@ rmdir -- "$scratch"
 
 ## FAT32, exFAT, and ext4 loop images
 
-These optional checks require authorization for temporary privileged mounts. In a regular-user **interactive terminal**, authenticate with sudo there and run each image independently.
+The project coordinator approved temporary privileged image mounting for M4.3. In a regular-user **interactive terminal**, authenticate with sudo there and run each image independently.
 
 ```sh
 sudo -v
@@ -31,9 +31,9 @@ If supplying already mounted disposable images, pass the empty canonical mountpo
 
 The harness uses `bsdtar` to build a disposable 7z fixture. Python's ZIP reader and the installed libarchive 7z reader do the extraction. Set `ROMPREPPER_TEST_7ZIP` for the launcher, or pass `--sevenzip /path/to/7zz` to the Python harness, to include the optional integrity checker.
 
-User-run corrected launcher checks passed with automatic fixture cleanup, unmount, removal of the temporary udev rule, and verified removal of resources on FAT32, exFAT, and ext4. Codex directly verified Btrfs. The FAT32 and exFAT refusal cases now also require that preflight leaves no recovery journal. Use the same loop-image commands to retest that refinement.
+User-run corrected launcher checks passed with automatic fixture cleanup, unmount, removal of the temporary udev rule, and verified removal of resources on FAT32, exFAT, and ext4. Codex directly verified Btrfs. The revised fixture exercises staged atomic replacement on all four filesystems and confirms historical recovery files are preserved.
 
-The Python harness logs primitive selection, observed errors, fixture verification, and timings. Loop-image timings represent the host backing filesystem and kernel loop device. The FAT-size check uses a declared oversized length without allocating a multi-gigabyte file. Case tests cover representative names and do not establish complete Unicode case behavior.
+The Python harness logs primitive selection, observed errors, fixture verification, and timings. Pass `--verify-source-operations` to the Python harness to also exercise verified archive, CHD and ISO deletion, empty-folder cleanup, M3U folder renaming and complete game-folder transfer. This option requires chdman and bchunk. Loop-image timings represent the host backing filesystem and kernel loop device. The FAT-size check uses a declared oversized length without allocating a multi-gigabyte file. Case tests cover representative names and do not establish complete Unicode case behavior.
 
 The launcher prints the image, loop, and mountpoint associations. On completion or a catchable interruption it verifies both loop and mount identity before unmounting its filesystems, including secondary mounts in the current namespace. It settles udev and polls for deferred detach. It removes the rule, image, and scratch paths only after verifying the image has no remaining association or mount. If cleanup stops, keep the image and scoped rule while resolving the reported association.
 

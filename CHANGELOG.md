@@ -6,6 +6,8 @@
 
 ## RomPrepper 2.2.0
 
+- Atomically replace verified files after confirmation and verify the identities of opted-in source files before deleting them in place.
+- Verify the revised workflows on Btrfs, ext4, exFAT and FAT32 images. Keep historical recovery files, archive and conversion checks, and the FAT32 file-size limit.
 - List valid multi-disc folders by their complete `.m3u` name, flag invalid folders and show the resolved XDG output path.
 - Transfer each listed multi-disc folder as one verified game, preserving its internal structure and protecting existing destinations.
 - Resolve the latest stable release with the standalone quick installer. Retain local inspection and manual installation.

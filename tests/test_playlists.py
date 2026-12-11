@@ -153,19 +153,18 @@ class PlaylistTests(unittest.TestCase):
         with self.assertRaisesRegex(UnsafePath, "confirmation"):
             create_playlist(reordered, Cancellation(), authorization=protected.approve_replacement())
         self.assertEqual(fresh.output.read_bytes(), b"existing")
-        with patch("romprepper.processing.replacement.check_replacement_capabilities",
-                   side_effect=UnsafePath("unsupported replacement")):
-            with self.assertRaisesRegex(UnsafePath, "unsupported replacement"):
+        with patch("romprepper.processing.files.os.replace", side_effect=PermissionError("denied")):
+            with self.assertRaisesRegex(PermissionError, "denied"):
                 create_playlist(protected, Cancellation(), authorization=protected.approve_replacement())
         self.assertEqual(fresh.output.read_bytes(), b"existing")
 
-    def test_replacement_recovery_and_late_sync_warning(self):
+    def test_replacement_and_late_sync_warning(self):
         self.two_discs()
         protected = self.root / "Existing.m3u"
         protected.write_bytes(b"previous")
         plan = self.preview("Existing")
         result = create_playlist(plan, Cancellation(), authorization=plan.approve_replacement())
-        self.assertEqual(Path(result.recoveries[0]).read_bytes(), b"previous")
+        self.assertFalse(result.recoveries)
         self.assertEqual(protected.read_bytes(), plan.content.encode())
         fresh = self.preview()
         with patch("romprepper.processing.files._sync_destination",

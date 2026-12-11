@@ -178,12 +178,11 @@ class PublicationTests(unittest.TestCase):
         self.assertFalse(self.output.exists())
         self.assert_no_temporary()
 
-    def test_confirmed_replacement_without_links_retains_existing_output(self):
+    def test_confirmed_replacement_without_links_commits_staged_output(self):
         self.output.write_bytes(b"original")
         with self.without_links():
-            with self.assertRaisesRegex(files.UnsafePath, "Protected replacement is unavailable"):
-                self.publish(expected=files.snapshot(self.output))
-        self.assertEqual(self.output.read_bytes(), b"original")
+            self.publish(expected=files.snapshot(self.output))
+        self.assertEqual(self.output.read_bytes(), b"complete")
         self.assertFalse(list(self.root.glob(".romprepper-recovery-*")))
         self.assert_no_temporary()
 

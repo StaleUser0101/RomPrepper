@@ -202,7 +202,7 @@ class GameListUiTests(unittest.TestCase):
         self.until(lambda: self.manager.state is State.READY)
         self.assertTrue(self.tool.actions[1].isEnabled())
 
-    def test_confirmed_replacement_reports_previous_file(self):
+    def test_confirmed_replacement_overwrites_existing_list(self):
         self.paths.lists.mkdir(parents=True)
         path = self.paths.lists / "source.csv"
         path.write_bytes(b"old csv")
@@ -211,9 +211,7 @@ class GameListUiTests(unittest.TestCase):
             self.tool.actions[1].click()
         self.until(lambda: self.manager.state is State.COMPLETED)
         confirm.assert_called_once()
-        recovered, = self.paths.lists.glob(".romprepper-recovery-*/previous")
-        self.assertEqual(recovered.read_bytes(), b"old csv")
-        self.assertIn(str(recovered), self.tool.operation.summary.text())
+        self.assertFalse(list(self.paths.lists.glob(".romprepper-recovery-*")))
         self.assertTrue(path.read_bytes().startswith(b"\xef\xbb\xbf"))
 
     def test_shared_cancel_while_busy(self):

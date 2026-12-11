@@ -19,7 +19,7 @@ from .files import (
 from .game_lists import OutputLocation, inspect_output
 from .operations import Result, State
 from .plans import Plan
-from .replacement import RECOVERY_RESERVE, Replacement, capture_replacement
+from .replacement import Replacement, capture_replacement
 
 FORMATS = {".chd", ".cue", ".gdi"}
 CUE_MODES = {"AUDIO", "CDG", "MODE1/2048", "MODE1/2352", "MODE2/2048",
@@ -308,9 +308,8 @@ def create_playlist(plan, cancellation, *, authorization=None):
     plan.revalidate(cancellation, authorization)
     payload = plan.content.encode("utf-8")
     with open_directory(plan.root) as directory:
-        reserve = RECOVERY_RESERVE if plan.replacement is not None else 0
-        if free_bytes(directory) < len(payload) + reserve:
-            raise UnsafePath("Insufficient storage for the playlist and any replacement recovery.")
+        if free_bytes(directory) < len(payload):
+            raise UnsafePath("Insufficient storage for the playlist.")
 
     def write(stream):
         stream.write(payload)

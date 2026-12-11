@@ -12,13 +12,15 @@ from pathlib import Path
 
 from .cancellation import Cancellation
 from .files import (
-    DIRECTORY_FLAGS, FileStamp, UnsafePath, _filesystem_type, absolute, contained,
+    BTRFS_SUPER_MAGIC, DIRECTORY_FLAGS, EXFAT_SUPER_MAGIC, EXT4_SUPER_MAGIC, MSDOS_SUPER_MAGIC,
+    FileStamp, UnsafePath, _filesystem_type, absolute, contained,
     directory_identity, free_bytes, open_directory, regular_reader, rename_noreplace, snapshot,
     stamp_at, stream_hash,
 )
 from .replacement import RECOVERY_RESERVE, _digest_at, _record, copy_verified_recovery
 
-BTRFS_SUPER_MAGIC = 0x9123683E
+SOURCE_DELETION_FILESYSTEMS = frozenset({BTRFS_SUPER_MAGIC, EXT4_SUPER_MAGIC,
+                                         EXFAT_SUPER_MAGIC, MSDOS_SUPER_MAGIC})
 MAX_RECOVERY_RECORD = 4 * 1024**2
 
 
@@ -51,9 +53,10 @@ class RecoveryInterrupted(UnsafePath):
                          f"It is retained at {path}. {error}")
 
 
-def _check_filesystem(parent):
-    if _filesystem_type(parent) != BTRFS_SUPER_MAGIC:
-        raise UnsafePath("Source recovery is currently verified only on Btrfs. The original will be kept.")
+def _check_filesystem(parent, *, legacy=False):
+    supported = {BTRFS_SUPER_MAGIC} if legacy else SOURCE_DELETION_FILESYSTEMS
+    if _filesystem_type(parent) not in supported:
+        raise UnsafePath("Source deletion is unavailable on this filesystem. The original will be kept.")
 
 
 def capture_original(root, path, expected, cancellation):
@@ -63,7 +66,7 @@ def capture_original(root, path, expected, cancellation):
         _check_filesystem(parent)
         identity = directory_identity(parent)
         if expected.links != 1 or expected.device != identity[0] or stamp_at(parent, path.name) != expected:
-            raise UnsafePath("Source must be an unchanged regular archive with one link on the recovery filesystem")
+            raise UnsafePath("Source must be an unchanged regular file with one link on the supported filesystem")
         with regular_reader(path, expected) as (stream, _):
             digest = stream_hash(stream, cancellation)
         if stamp_at(parent, path.name) != expected:
@@ -93,7 +96,7 @@ def isolate_original(root, original, outputs, operation_id, method, cancellation
     """Isolate and verify an original, retaining a recovery journal on interruption."""
     path = contained(root, original.path)
     with open_directory(path.parent) as parent:
-        _check_filesystem(parent)
+        _check_filesystem(parent, legacy=True)
         if (directory_identity(parent) != original.parent_identity
                 or original.stamp.device != original.parent_identity[0] or original.stamp.links != 1):
             raise UnsafePath("Source directory or source recovery filesystem changed")
