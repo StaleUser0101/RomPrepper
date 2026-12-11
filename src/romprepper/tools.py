@@ -238,6 +238,10 @@ class GameListForm(ToolForm):
         directory = self.path("lists", "Output folder")
         directory.edit.setPlaceholderText(str(default_list_directory))
         directory.edit.setAccessibleDescription(f"Default output folder: {default_list_directory}")
+        directory.edit.textChanged.connect(
+            lambda text: directory.edit.setToolTip(f"<qt>{escape(str(default_list_directory))}</qt>") if not text else None
+        )
+        directory.edit.setToolTip(f"<qt>{escape(str(default_list_directory))}</qt>")
         self.output_filename = self.filename("CSV filename", source, "csv")
         self.filter_mode = self.choices("Extension filter", *(mode.value for mode in FilterMode))
         self.filters = QLineEdit()
@@ -324,6 +328,8 @@ class GameListForm(ToolForm):
         previous, self.plan = self.plan, None
         self.rows.replace()
         self.preview_summary.setText("Preview the source to review the planned entries.")
+        self.preview_summary.setToolTip("")
+        self.preview_summary.setAccessibleDescription("")
         self.preview_path.clear()
         self.preview_path.hide()
         if not self.manager.active:
@@ -351,6 +357,8 @@ class GameListForm(ToolForm):
             self.preview_path.setText(f"Output: {plan.output}")
             self.preview_path.show()
             if plan.warnings:
+                self.preview_summary.setToolTip("<qt>" + "<br>".join(map(escape, plan.warnings)) + "</qt>")
+                self.preview_summary.setAccessibleDescription("\n".join(plan.warnings))
                 self.preview_summary.setText(self.preview_summary.text() + f" · {plan.warnings[0]}")
             else:
                 self.operation.hide()

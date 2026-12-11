@@ -12,7 +12,7 @@ from pathlib import Path
 
 from .cancellation import Cancelled
 from .files import (
-    FileStamp, UnsafePath, _filesystem_type, _validate_destination_name, _validate_destination_size,
+    FileStamp, PublishedOutputError, UnsafePath, _filesystem_type, _validate_destination_name, _validate_destination_size,
     absolute, directory_identity, is_operation_temporary, open_directory, publish_output, rename_noreplace,
     regular_reader, snapshot,
 )
@@ -465,7 +465,7 @@ def _copy_game_folder(row, identity, cancellation, progress):
                 try:
                     os.fsync(current)
                 except OSError as error:
-                    raise UnsafePath(f"Game folder published but could not be synchronized: {error}") from error
+                    raise PublishedOutputError(f"Game folder published but could not be synchronized: {error}") from error
         finally:
             if not published:
                 try:
@@ -565,6 +565,11 @@ def execute_transfer(plan, indices, cancellation, report, *, authorization=None)
                 warnings.append(str(error))
             skipped.extend(f"Cancelled: {item.path}" for item in rows[index:])
             break
+        except PublishedOutputError as error:
+            if row.tree:
+                completed.append(str(row.path))
+                verified += 1
+            errors.append(f"{row.path}: {error}")
         except (OSError, UnsafePath) as error:
             errors.append(f"{row.path}: {error}")
         processed += file_bytes
