@@ -93,7 +93,7 @@ class TransferModel(QAbstractTableModel):
             return None
         if candidate:
             values = (candidate.entry.request.source.name, self.status(candidate), str(candidate.path),
-                      _size(candidate.entry.source.size))
+                      _size(candidate.size))
         else:
             values = (self.missing[row - len(self.plan.candidates)], "Missing", "", "")
         return f"<qt>{escape(values[column])}</qt>" if role == Qt.ItemDataRole.ToolTipRole else values[column]
@@ -348,7 +348,7 @@ class TransferForm(ToolForm):
             self._sync_details()
             return
         details = [f"Source: {row.entry.request.source}", f"Destination: {row.path}",
-                   f"Size: {_size(row.entry.source.size)}"]
+                   f"Size: {_size(row.size)}"]
         requests = tuple(dict.fromkeys(self.plan.requests[group] for group in row.groups))
         details.append("Requested: " + ", ".join(requests[:5]))
         if len(requests) > 5:
@@ -384,7 +384,7 @@ class TransferForm(ToolForm):
             chosen = [self.plan.candidates[index] for index in self.model.selected]
             conflict = bool(conflicting_paths(row.path for row in chosen))
             shortage = self.plan.shortage(self.model.selected)
-            selected_size = sum(row.entry.source.size for row in chosen)
+            selected_size = sum(row.size for row in chosen)
             allocated = sum(row.allocated for row in chosen)
             free = ", ".join(_size(value) for _, value in self.plan.capacity) or "Unavailable"
             self._wide_counts = (

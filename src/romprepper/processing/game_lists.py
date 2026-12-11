@@ -15,6 +15,7 @@ from .files import (
     FileStamp, UnsafePath, absolute, create_destination_directory, directory_identity,
     free_bytes, is_operation_temporary, open_directory, publish_output, stamp_at,
 )
+from .game_folders import inspect_playlist, is_game_folder
 from .plans import Plan
 from .replacement import Replacement, capture_replacement, is_recovery_directory
 
@@ -123,6 +124,27 @@ def scan_files(options, cancellation, report=lambda _count: None):
     with open_directory(source) as root:
         root_identity = directory_identity(root)
     directories = [(source, root_identity)]
+    def add_game(folder, identity):
+        nonlocal discovered, filtered
+        discovered += 1
+        try:
+            folder.name.encode("utf-8")
+            playlist = inspect_playlist(folder, cancellation)
+            with open_directory(folder) as fd:
+                if directory_identity(fd) != identity:
+                    raise UnsafePath("Game folder changed during scanning")
+        except (OSError, UnsafePath, UnicodeError) as error:
+            skip(f"Invalid game folder {folder}: {error}")
+            return
+        if ((options.filter_mode is FilterMode.INCLUDE and ".m3u" not in extensions)
+                or (options.filter_mode is FilterMode.EXCLUDE and ".m3u" in extensions)):
+            filtered += 1
+            return
+        records.append((str(folder.relative_to(source)), folder.name, (identity, playlist)))
+
+    if is_game_folder(source.name):
+        add_game(source, root_identity)
+        directories.clear()
     output_parent, output_filename = output.parent, output.name
     while directories:
         cancellation.check()
@@ -146,8 +168,11 @@ def scan_files(options, cancellation, report=lambda _count: None):
                         skip(f"Could not inspect {directory / item.name}: {error.strerror}")
                         continue
                     if stat.S_ISDIR(metadata.st_mode):
-                        if options.recursive and not is_recovery_directory(item.name):
-                            directories.append((directory / item.name, (metadata.st_dev, metadata.st_ino)))
+                        identity = metadata.st_dev, metadata.st_ino
+                        if is_game_folder(item.name):
+                            add_game(directory / item.name, identity)
+                        elif options.recursive and not is_recovery_directory(item.name):
+                            directories.append((directory / item.name, identity))
                         continue
                     if not stat.S_ISREG(metadata.st_mode):
                         skip(f"Skipped symbolic link or non-regular entry: {directory / item.name}")

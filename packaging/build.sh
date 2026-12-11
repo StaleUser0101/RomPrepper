@@ -12,9 +12,6 @@ mkdir -p "$tmp/payload/usr"
 bash packaging/stage.sh "$tmp/payload/usr"
 version=$(sed 's/^RomPrepper //' "$tmp/payload/usr/share/doc/romprepper/VERSION")
 [[ $version =~ ^[0-9]+\.[0-9]+\.[0-9]+(-rc\.[0-9]+)?$ ]]
-grep -Fxq "    local version=$version" install.sh || {
-    echo 'Installer and application versions differ.' >&2; exit 1;
-}
 archversion=${version/-rc./rc}
 bytes=$(du -sb "$tmp/payload/usr" | cut -f1)
 archive() {

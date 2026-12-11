@@ -4,6 +4,12 @@
 
 - Preserved the local Rom Processor v1.3 baseline, including its original icon and INI. The legacy application behavior and displayed version remain preserved.
 
+## RomPrepper 2.2.0
+
+- List valid multi-disc folders by their complete `.m3u` name, flag invalid folders and show the resolved XDG output path.
+- Transfer each listed multi-disc folder as one verified game, preserving its internal structure and protecting existing destinations.
+- Resolve the latest stable release with the standalone quick installer. Retain local inspection and manual installation.
+
 ## RomPrepper 2.1.0
 
 - Organize single-disc CHD outputs in the system folder and numbered multi-disc outputs in game folders, with classifications and conflicts in the preview.

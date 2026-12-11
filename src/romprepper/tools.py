@@ -236,7 +236,8 @@ class GameListForm(ToolForm):
         self.plan = None
         source = self.path("source", "Source folder")
         directory = self.path("lists", "Output folder")
-        directory.edit.setPlaceholderText("Use the XDG data folder")
+        directory.edit.setPlaceholderText(str(default_list_directory))
+        directory.edit.setAccessibleDescription(f"Default output folder: {default_list_directory}")
         self.output_filename = self.filename("CSV filename", source, "csv")
         self.filter_mode = self.choices("Extension filter", *(mode.value for mode in FilterMode))
         self.filters = QLineEdit()
@@ -343,7 +344,7 @@ class GameListForm(ToolForm):
             self.plan = plan
             self.rows.replace(plan.rows)
             self.preview_summary.setText(
-                f"{plan.discovered:,} files discovered · {len(plan.rows):,} entries · "
+                f"{plan.discovered:,} games or files discovered · {len(plan.rows):,} entries · "
                 f"{plan.duplicates:,} duplicates ({plan.removed:,} removed)\n"
                 f"{plan.filtered:,} filtered · {plan.skipped:,} skipped"
             )

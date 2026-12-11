@@ -59,7 +59,7 @@ class ApplicationTests(unittest.TestCase):
         metadata = tomllib.loads((ROOT / "pyproject.toml").read_text())
         self.assertEqual(metadata["tool"]["setuptools"]["dynamic"]["version"]["attr"], "romprepper.__version__")
         self.assertEqual(metadata["project"]["scripts"]["romprepper"], "romprepper.app:main")
-        self.assertEqual(__version__, "2.1.0")
+        self.assertEqual(__version__, "2.2.0")
         process = subprocess.run(
             [sys.executable, "-m", "romprepper", "--version"],
             check=True, text=True, capture_output=True, timeout=10,
@@ -93,7 +93,7 @@ class ApplicationTests(unittest.TestCase):
     def test_original_icon(self):
         self.assertEqual(
             hashlib.sha256(icon_bytes()).hexdigest(),
-            "e113900737feebcf4b9a725d6ff5610dddbba8551066f21c1cadb3211b74da83",
+            "ecbe9d8606458cc6488cc8d40d03b54cfd6bd878ec316d9f8d42f916937c802f",
         )
         icon = self.window().windowIcon()
         self.assertEqual(icon.availableSizes(), [QSize(256, 256)])

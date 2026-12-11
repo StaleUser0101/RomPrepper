@@ -3,6 +3,8 @@
 import csv
 import io
 import os
+import secrets
+import shutil
 import stat
 from collections import Counter, defaultdict
 from dataclasses import dataclass, replace
@@ -10,9 +12,11 @@ from pathlib import Path
 
 from .cancellation import Cancelled
 from .files import (
-    FileStamp, UnsafePath, absolute, directory_identity, is_operation_temporary, open_directory, publish_output,
+    FileStamp, UnsafePath, _filesystem_type, _validate_destination_name, _validate_destination_size,
+    absolute, directory_identity, is_operation_temporary, open_directory, publish_output, rename_noreplace,
     regular_reader, snapshot,
 )
+from .game_folders import GameTree, inspect_playlist, inspect_tree, is_game_folder
 from .game_lists import _write_and_verify, inspect_output
 from .operations import Progress, Result, State
 from .plans import Action, Entry, Plan, Request, execute_copy
@@ -84,6 +88,9 @@ def _source_index(options, keys, cancellation, report):
     directories = {root}
     found, warnings = defaultdict(list), []
     skipped = scanned = 0
+    if is_game_folder(options.source.name):
+        found[options.source.name.casefold()].append((options.source, None))
+        pending.clear()
     while pending:
         cancellation.check()
         path, expected = pending.pop()
@@ -100,7 +107,10 @@ def _source_index(options, keys, cancellation, report):
                         continue
                     try:
                         if item.is_dir(follow_symlinks=False):
-                            if options.recursive:
+                            if is_game_folder(item.name):
+                                if item.name.casefold() in keys:
+                                    found[item.name.casefold()].append((path / item.name, None))
+                            elif options.recursive:
                                 info = item.stat(follow_symlinks=False)
                                 identity = info.st_dev, info.st_ino
                                 if identity not in directories:
@@ -125,6 +135,15 @@ def _source_index(options, keys, cancellation, report):
     if skipped:
         warnings.append(f"{skipped:,} source entries or folders skipped.")
     return found, root, tuple(warnings), directories
+
+
+def _matches(found, name):
+    exact = dict(found.get(name.casefold(), ()))
+    folders = {path: stamp for path, stamp in exact.items() if stamp is None}
+    if folders:
+        return folders
+    exact.update((path, stamp) for path, stamp in found.get(_stem(name), ()) if stamp is not None)
+    return exact
 
 
 def _case_check(path, anchor, cancellation, cache):
@@ -158,6 +177,11 @@ class Candidate:
     allocated: int
     groups: tuple[int, ...] = ()
     conflict: bool = False
+    tree: GameTree | None = None
+
+    @property
+    def size(self):
+        return self.entry.estimated_bytes
 
     @property
     def path(self):
@@ -208,7 +232,9 @@ class TransferPlan(Plan):
 
 def _candidate(options, source, stamp, cancellation, names, storage, directories):
     relative = source.relative_to(options.source)
-    target = options.destination / (relative if options.preserve else relative.name)
+    target = options.destination / (relative if options.preserve and relative.parts else source.name)
+    if stamp is None:
+        return _folder_candidate(options, source, target, cancellation, names, storage, directories)
     request = Request(Action.COPY, source, target, stamp.size)
     location = None
     approval = None
@@ -241,6 +267,48 @@ def _candidate(options, source, stamp, cancellation, names, storage, directories
         Entry(request, stamp, location.existing if location else None, identity, stamp.size, issue),
         location.anchor if location else options.destination, approval, identity[0] if identity else -1, allocated,
     )
+
+
+def _folder_candidate(options, source, target, cancellation, names, storage, directories):
+    location = tree = None
+    issue = ""
+    size = allocated = 0
+    try:
+        inspect_playlist(source, cancellation)
+        tree = inspect_tree(source, cancellation)
+        size = tree.size
+        if options.csv_path.is_relative_to(source):
+            raise UnsafePath("The game folder contains the input CSV")
+        # inspect_output also refuses an existing non-regular entry without following it.
+        location = inspect_output(target)
+        if location.existing is not None:
+            raise UnsafePath("Existing destination protected; select a different destination")
+        if location.identity in directories or location.identity in dict(tree.directories).values():
+            raise UnsafePath("Destination aliases a source directory")
+        _case_check(target, location.anchor, cancellation, names)
+        paths = [path for path, _ in (*tree.directories, *tree.files) if path.parts]
+        folded = {tuple(part.casefold() for part in path.parts) for path in paths}
+        if len(folded) != len(paths):
+            raise UnsafePath("Game folder contains case-conflicting names")
+        with open_directory(location.anchor) as parent:
+            filesystem = _filesystem_type(parent)
+            for name in (*target.relative_to(location.anchor).parts, *(path.name for path in paths)):
+                cancellation.check()
+                _validate_destination_name(filesystem, name)
+            for _, stamp in tree.files:
+                _validate_destination_size(filesystem, stamp.size)
+        if location.anchor not in storage:
+            storage[location.anchor] = _capacity(location.anchor)
+        _, block = storage[location.anchor]
+        allocated = (sum((stamp.size + block - 1) // block for _, stamp in tree.files)
+                     + len(tree.directories)) * block
+    except (OSError, UnsafePath) as error:
+        issue = str(error)
+    identity = location.identity if location else None
+    request = Request(Action.COPY, source, target, size)
+    entry = Entry(request, parent_identity=identity, estimated_bytes=size, issue=issue)
+    return Candidate(entry, location.anchor if location else options.destination, None,
+                     identity[0] if identity else -1, allocated, tree=tree)
 
 
 def conflicting_paths(paths):
@@ -284,8 +352,7 @@ def prepare_transfer(options, cancellation, report=lambda _progress: None):
         cancellation.check()
         key = name.casefold()
         # The whole entry may be an extensionless stem containing periods.
-        candidates = dict(found.get(key, ()))
-        candidates.update(found.get(_stem(name), ()))
+        candidates = _matches(found, name)
         indices = []
         for source, stamp in sorted(candidates.items()):
             cancellation.check()
@@ -339,6 +406,77 @@ def _directory_parent(row, cancellation, created):
             os.close(fd)
 
 
+def _copy_game_folder(row, identity, cancellation, progress):
+    source = row.entry.request.source
+    name = f".romprepper-{secrets.token_hex(16)}.tmp"
+    stage = row.path.parent / name
+    with open_directory(row.path.parent) as parent:
+        if directory_identity(parent) != identity:
+            raise UnsafePath("Destination parent changed")
+        os.mkdir(name, 0o700, dir_fd=parent)
+        staged = os.stat(name, dir_fd=parent, follow_symlinks=False)
+        published = False
+        try:
+            if staged.st_uid != os.geteuid() or staged.st_mode & 0o022:
+                raise UnsafePath("Mount options must allow private game staging directories")
+            with open_directory(stage) as fd:
+                if directory_identity(fd) != (staged.st_dev, staged.st_ino):
+                    raise UnsafePath("Game staging directory changed")
+            identities = {}
+            for relative, _ in row.tree.directories:
+                cancellation.check()
+                folder = stage / relative
+                if relative.parts:
+                    with open_directory(folder.parent) as ancestor:
+                        if directory_identity(ancestor) != identities[relative.parent]:
+                            raise UnsafePath("Game staging directory changed")
+                        os.mkdir(relative.name, 0o700, dir_fd=ancestor)
+                with open_directory(folder) as fd:
+                    identities[relative] = directory_identity(fd)
+            copied = 0
+            outputs = {}
+            for relative, stamp in row.tree.files:
+                entry = Entry(Request(Action.COPY, source / relative, stage / relative, stamp.size),
+                              stamp, parent_identity=identities[relative.parent], estimated_bytes=stamp.size)
+                execute_copy(Plan(stage, (entry,)), 0, cancellation,
+                             progress=lambda count, _: progress(copied + count, row.size))
+                outputs[relative] = snapshot(stage / relative)
+                copied += stamp.size
+            expected = GameTree(tuple(identities.items()), tuple(outputs.items()))
+            if inspect_tree(stage, cancellation) != expected:
+                raise UnsafePath("Verified game staging contents changed")
+            if inspect_tree(source, cancellation) != row.tree:
+                raise UnsafePath("Game folder contents changed before publication")
+            for relative, _ in reversed(row.tree.directories):
+                with open_directory(stage / relative) as fd:
+                    if directory_identity(fd) != identities[relative]:
+                        raise UnsafePath("Game staging directory changed")
+                    os.fsync(fd)
+            with open_directory(row.path.parent) as current:
+                if directory_identity(current) != identity:
+                    raise UnsafePath("Destination parent changed")
+                _case_check(row.path, row.path.parent, cancellation, {})
+                remaining = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                if (remaining.st_dev, remaining.st_ino) != (staged.st_dev, staged.st_ino):
+                    raise UnsafePath("Game staging directory changed")
+                cancellation.check()
+                rename_noreplace(parent, name, current, row.path.name)
+                published = True
+                try:
+                    os.fsync(current)
+                except OSError as error:
+                    raise UnsafePath(f"Game folder published but could not be synchronized: {error}") from error
+        finally:
+            if not published:
+                try:
+                    remaining = os.stat(name, dir_fd=parent, follow_symlinks=False)
+                except FileNotFoundError:
+                    pass
+                else:
+                    if (remaining.st_dev, remaining.st_ino) == (staged.st_dev, staged.st_ino):
+                        shutil.rmtree(name, dir_fd=parent)
+
+
 @dataclass(frozen=True)
 class TransferResult(Result):
     recoveries: tuple[str, ...] = ()
@@ -358,13 +496,20 @@ def execute_transfer(plan, indices, cancellation, report, *, authorization=None)
     keys = {key for name in plan.requests for key in (name.casefold(), _stem(name))}
     live, identity, _, directories = _source_index(plan.options, keys, cancellation, report)
     expected = {row.entry.request.source: row.entry.source for row in plan.candidates}
-    if identity != plan.source_identity or {path: stamp for group in live.values() for path, stamp in group} != expected:
+    matching = {path: stamp for name in plan.requests for path, stamp in _matches(live, name).items()}
+    if identity != plan.source_identity or matching != expected:
         raise UnsafePath("Matching source files changed. This preview is stale. Preview again.")
     free, names, sampled = {}, {}, set()
     for row in rows:
         cancellation.check()
         location = inspect_output(row.path)
-        if (snapshot(row.entry.request.source) != row.entry.source or location.anchor != row.anchor
+        source = row.entry.request.source
+        if row.tree:
+            inspect_playlist(source, cancellation)
+            unchanged = inspect_tree(source, cancellation) == row.tree
+        else:
+            unchanged = snapshot(source) == row.entry.source
+        if (not unchanged or location.anchor != row.anchor
                 or location.identity in directories or location.identity != row.entry.parent_identity
                 or location.existing != row.entry.destination):
             raise UnsafePath(f"Transfer preview is stale for {row.path}. Preview again.")
@@ -378,7 +523,7 @@ def execute_transfer(plan, indices, cancellation, report, *, authorization=None)
 
     completed, skipped, warnings, errors, recovery = [], [], list(plan.warnings), [], []
     verified = unverified = processed = 0
-    total = sum(row.entry.source.size for row in rows)
+    total = sum(row.size for row in rows)
     created = {}
     cancelled = False
     for index, row in enumerate(rows):
@@ -398,13 +543,17 @@ def execute_transfer(plan, indices, cancellation, report, *, authorization=None)
             if room < row.allocated:
                 raise UnsafePath("Insufficient storage for this file")
             report(Progress(row.path.name, index, len(rows), processed, total, estimate_remaining=False))
-            receipt = execute_copy(
-                local, 0, cancellation, authorization=authorization, verify=plan.options.verify,
-                replacement_snapshot=row.replacement,
-                progress=progress,
-            )
+            if row.tree:
+                _copy_game_folder(row, identity, cancellation, progress)
+                receipt = None
+            else:
+                receipt = execute_copy(
+                    local, 0, cancellation, authorization=authorization, verify=plan.options.verify,
+                    replacement_snapshot=row.replacement,
+                    progress=progress,
+                )
             completed.append(str(row.path))
-            if plan.options.verify or row.replacement:
+            if row.tree or plan.options.verify or row.replacement:
                 verified += 1
             else:
                 unverified += 1

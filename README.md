@@ -6,11 +6,21 @@
 
 The release provides an Arch package and a generic Linux archive for x86-64, with a quick installer and SHA-256 checksums. See the [build and installation guide](BUILD.md).
 
-RomPrepper 2.1.0 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
+RomPrepper 2.2.0 is a Linux desktop utility for preparing local ROM collections and multidisc games. It includes Extract Files, Game Transfer, Game List Creator, Convert to CHD, Convert to ISO, and M3U Creator.
 
 ## Platform compatibility
 
-The [2.1.0 final packages](https://github.com/StaleUser0101/RomPrepper/releases/tag/v2.1.0) passed user acceptance on Omarchy Edge and CachyOS. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred.
+The [2.1.0 final packages](https://github.com/StaleUser0101/RomPrepper/releases/tag/v2.1.0) passed user acceptance on Omarchy Edge and CachyOS. Omarchy Stable is pending dependency availability. Debian-family installation remains deferred. The 2.2.0 candidate was tested locally on an Omarchy 4.6 x86-64 build with Qt/PySide6 6.12.1. This is local feasibility evidence. Final-package acceptance and Omarchy Stable compatibility are pending.
+
+## Install
+
+Prefer downloading and inspecting `install.sh` from the latest stable release. Once the revised installer is published, this command selects the latest stable version for a fresh installation or upgrade.
+
+```bash
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/StaleUser0101/RomPrepper/releases/latest/download/install.sh | bash
+```
+
+For local candidates, download-and-inspect, and manual installation, see the [installation guide](BUILD.md#install-or-inspect).
 
 ## Run from the project directory
 
@@ -120,9 +130,11 @@ Import previews validation and conflicts, with separate choices to add or replac
 
 ## Game List Creator
 
-Select a source, optionally choose an output folder, set options, then use **Preview Files** and **Create Game List**. **Open Lists** opens the selected output folder through the desktop. When the output field is blank, the operation resolves it to `$XDG_DATA_HOME/romprepper/lists/` (fallback `~/.local/share/romprepper/lists/`). The default filename uses the source folder name plus `.csv`. New output directories are created only during execution.
+Select a source, optionally choose an output folder, set options, then use **Preview Files** and **Create Game List**. **Open Lists** opens the selected output folder through the desktop. When the output field is blank, the operation resolves it to `$XDG_DATA_HOME/romprepper/lists/` (fallback `~/.local/share/romprepper/lists/`). The blank output field displays the resolved default path. The default filename uses the source folder name plus `.csv`. New output directories are created only during execution.
 
 The CSV is UTF-8 with BOM, headerless, and contains one correctly quoted basename per row. Sorting uses Unicode case-fold order with original spelling as the tie-breaker. Filters match the final extension case-insensitively. Extension removal drops only the final suffix and preserves extensionless and leading-dot names. Duplicate counting compares exact resulting strings, so case variants stay separate and identical basenames in different folders can be duplicates. Game Transfer can load these lists directly.
+
+A folder named `Game.m3u` with a same-named playlist and valid relative CHD, CUE or GDI entries appears once as `Game.m3u`, even with **Scan subfolders** or **Include file extensions** turned off. Scan subfolders still controls discovery through ordinary parent folders. Extension filters treat each game folder as `.m3u`. Invalid game folders are flagged and skipped, and their individual files stay out of the CSV.
 
 Preview is read-only and does not follow symlinks. It excludes the exact planned output and reserved recovery directories. Unrelated CSV files are eligible unless filtered. The tool rechecks the source and verifies every staged row before atomic no-overwrite publication. When the destination exists, create the list and confirm protected replacement, or cancel and choose a new filename. Game List Creator report export and Settings definition export use the same confirmation and recovery policy.
 
@@ -168,6 +180,8 @@ The native input is a headerless UTF-8 CSV with or without BOM. One-field rows s
 Matching uses Unicode case folding and the source filename with its final suffix removed. For a CSV entry, the whole entry and the entry with its final suffix removed are both checked, so a name such as `Game.v2` can resolve a list generated without extensions. When both interpretations yield different candidates, or multiple files share a stem, all candidates are shown without automatically choosing among them. Check individual files to resolve the match. Equivalent requests share candidate rows and cannot copy a source to the same destination twice. Case variants remain distinct source files; planned destination names that differ only in case are treated as conflicts.
 
 In a narrow viewport labels share a row with each path when space allows and stack at smaller widths. Hover over an input for its full path. The compact preview keeps the filename, checkbox, and status visible and shows a short summary of matches, exceptions, selection, and required storage. Expand **Selected match details** for the file paths, warnings, and complete preview statistics. With no row highlighted, use **Preview statistics**. The wide preview shows four columns and displays selected match details automatically. Use arrows to reach a row and Space to toggle it. **Transfer Games** becomes available after there is a current preview and a valid selection. Matching source changes or different destination snapshots require a new preview. Source symlinks, recovery paths and RomPrepper temporary names are skipped. Copying preserves originals, includes a storage recheck by destination filesystem, and retains completed files after cancellation or a later failure.
+
+A CSV entry with the complete `.m3u` folder name matches the game folder. Each selected folder counts as one game. Transfer always verifies its complete file contents and preserves the internal paths, extra files and empty directories. Existing destination game folders are protected. Choose another destination to copy a game that already exists. A failed or cancelled game copy leaves the source intact and does not publish a partial game. Whole-folder publication requires private staging and an exclusive directory rename on the destination filesystem.
 
 Existing files are protected by default. Enable **Replace existing files**, preview again and confirm the exact destination paths to allow protected replacement. Estimation covers staged bytes rounded to allocation units plus a recovery reserve per replacement. The old file remains allocated. Progress and the final report distinguish verified, unverified, failed and skipped files. A copy made with optional verification disabled still undergoes snapshot and size checks. Replacements always verify content and report the recovery path. See [Recover a replaced file](#recover-a-replaced-file) for filesystem requirements and recovery steps.
 

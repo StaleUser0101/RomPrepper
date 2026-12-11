@@ -10,7 +10,7 @@ import fcntl
 import os
 from pathlib import Path
 import shutil
-import subprocess
+import re
 import sys
 import tarfile
 import tempfile
@@ -76,6 +76,12 @@ def run():
 
         previous = current.readlink() if current.is_symlink() else None
         version_file = current / "share/doc/romprepper/VERSION"
+        if previous is not None:
+            if version_file.is_symlink() or not version_file.is_file() or previous.is_symlink():
+                raise ValueError("Existing generic installation has no trusted version marker.")
+            installed = re.fullmatch(r"RomPrepper ([0-9]+\.[0-9]+\.[0-9]+)", version_file.read_text().strip())
+            if installed is None or tuple(map(int, installed[1].split("."))) > tuple(map(int, version.split("."))):
+                raise ValueError("Cannot upgrade this generic installation to the selected release.")
         if (version_file.is_file() and version_file.read_text().strip() == f"RomPrepper {version}"
                 and all(owned_link(link, target) for link, target in paths.items())):
             print(f"RomPrepper {version} is already installed.")
@@ -85,13 +91,22 @@ def run():
         created = []
         next_link = release / ".current"
         try:
+            allowed = tuple(map(Path, ("bin", "bin/romprepper", "lib", "lib/romprepper", "share",
+                "share/applications", "share/doc", "share/doc/romprepper", "share/icons",
+                "share/icons/hicolor", "share/licenses", "share/licenses/romprepper")))
+            ancestors = {parent for prefix in allowed for parent in prefix.parents}
+            trees = {Path("lib/romprepper"), Path("share/doc/romprepper"), Path("share/icons/hicolor"),
+                     Path("share/licenses/romprepper")}
+            exact_files = {value.relative_to(current) for value in paths.values()} | {
+                Path("share/doc/romprepper/VERSION")}
             with tarfile.open(artifact, "r:gz") as archive:
                 seen = set()
                 for item in archive:
                     name = Path(item.name)
-                    if (name.is_absolute() or ".." in name.parts or not name.parts
-                            or name.parts[0] not in {"bin", "lib", "share"}
-                            or name in seen or not (item.isfile() or item.isdir())):
+                    if (item.issparse() or name.is_absolute() or ".." in name.parts or not name.parts
+                            or name in seen or not (item.isfile() or item.isdir())
+                            or (name not in exact_files and not any(name.is_relative_to(prefix) for prefix in trees)
+                                and not (item.isdir() and (name in allowed or name in ancestors)))):
                         raise ValueError("Unexpected archive member.")
                     seen.add(name)
                     output = release / name
@@ -107,6 +122,10 @@ def run():
                     raise ValueError("Archive is missing a launcher or icon.")
             if (release / "share/doc/romprepper/VERSION").read_text().strip() != f"RomPrepper {version}":
                 raise ValueError("Archive version mismatch.")
+            application = release / "lib/romprepper/romprepper/__init__.py"
+            expected = f'__version__ = "{version}"'
+            if expected not in application.read_text(encoding="utf-8").splitlines():
+                raise ValueError("Archive application identity or version mismatch.")
             for link, target in paths.items():
                 link.parent.mkdir(parents=True, exist_ok=True)
                 if not exists(link):
@@ -179,27 +198,47 @@ for name in ("7zz", "7z", "7za"):
 PYTHON
 }
 
+# Copy to root-owned storage and check the same bytes pacman will read.
+install_arch() {
+    sudo -- /usr/bin/bash -c '
+        set -euo pipefail
+        umask 077
+        export PATH=/usr/bin:/bin
+        scratch=$(mktemp -d /tmp/romprepper-install.XXXXXXXX)
+        trap "rm -rf -- \"$scratch\"" EXIT
+        install -m600 -- "$1" "$scratch/$2"
+        (cd "$scratch" && printf "%s  %s\n" "$3" "$2" | sha256sum -c -)
+        [[ $(pacman -Qp -- "$scratch/$2") == "romprepper $4" ]]
+        current=$(pacman -Q romprepper 2>/dev/null || :)
+        if [[ -n $current && $(vercmp "${current#romprepper }" "$4") -gt 0 ]]; then
+            echo "RomPrepper: refusing to downgrade." >&2
+            exit 1
+        fi
+        pacman -U -- "$scratch/$2"
+    ' romprepper-install "$1" "$2" "$3" "$4"
+}
+
 main() {
-    local version=2.1.0
-    local method=auto check=0 source= native_version asset digest id="" like=""
+    local method=auto check=0 source= native_version asset digest version installed terminal id="" like=""
+    local official=https://github.com/StaleUser0101/RomPrepper
+    local stable='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
     [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || fail 'Requires Linux x86-64.'
     [[ $(id -u) != 0 ]] || fail 'Run as the regular desktop user.'
     if [[ ${1:-} == --uninstall ]]; then
         [[ $# == 1 ]] || fail 'Use --uninstall alone for a generic installation.'
-        generic remove "$version" ""
+        generic remove "" ""
         return
     fi
     while (($#)); do
         case $1 in
             --check) check=1 ;;
             --generic) method=generic ;;
-            --help) echo 'Usage: install.sh [--check] [--generic] RELEASE_DIRECTORY_OR_HTTPS_URL | --uninstall'; return ;;
+            --help) echo 'Usage: install.sh [--check] [--generic] [RELEASE_DIRECTORY] | --uninstall'; return ;;
             -*) fail "Unknown option: $1" ;;
-            *) [[ -z $source ]] || fail 'Give one release directory or HTTPS base URL.'; source=$1 ;;
+            *) [[ -z $source && -d $1 ]] || fail 'Give one existing local release directory.'; source=$1 ;;
         esac
         shift
     done
-    [[ -n $source ]] || fail 'Provide a release directory or HTTPS base URL.'
     read -r id like < <(python3 -I - <<'PYTHON'
 from pathlib import Path
 import shlex
@@ -219,29 +258,85 @@ PYTHON
                 fail 'Installation on Debian-family systems is deferred pending dependency security verification.'
             fi ;;
     esac
+    local generic_root
+    generic_root=$(python3 -I -c '
+import os
+from pathlib import Path
+data = Path(os.environ.get("XDG_DATA_HOME") or "")
+print((data if data.is_absolute() else Path.home() / ".local/share") / "romprepper-install/current")
+')
     if [[ $method == auto ]]; then
         case " $id $like " in
-            *" arch "*) method=arch ;;
+            *" arch "*)
+                if [[ -L $generic_root ]] && ! pacman -Q romprepper >/dev/null 2>&1; then
+                    method=generic
+                else
+                    method=arch
+                fi ;;
             *) method=generic ;;
         esac
     fi
-    case $method in
-        arch) native_version=${version/-rc./rc}-1; asset="romprepper-$native_version-any.pkg.tar.zst" ;;
-        generic) asset="romprepper-$version-linux-x86_64.tar.gz" ;;
-    esac
+    if ((!check)); then
+        if [[ $method == arch && -L $generic_root ]]; then
+            fail 'A generic installation already exists. Uninstall it explicitly before switching to Arch.'
+        fi
+        if [[ $method == generic ]] && command -v pacman >/dev/null && pacman -Q romprepper >/dev/null 2>&1; then
+            fail 'A native installation already exists. Uninstall it explicitly before switching to generic.'
+        fi
+        if [[ $method == arch ]]; then
+            pacman -T 'python>=3.11' 'pyside6>=6.12.1' 'qt6-base>=6.12.1' hicolor-icon-theme ||
+                fail 'Install the required Arch dependencies from your normal repositories first.'
+        else
+            check_generic_runtime
+        fi
+    fi
+
     scratch=$(mktemp -d)
     trap 'rm -rf -- "$scratch"' EXIT
+    download() {
+        curl --disable --proto '=https' --proto-redir '=https' --location --max-redirs 5 \
+            --fail --silent --show-error --connect-timeout 15 --max-time 180 "$@"
+    }
+    if [[ -z $source ]]; then
+        terminal=$(download --output /dev/null --write-out '%{url_effective}' "$official/releases/latest")
+        [[ $terminal == "$official/releases/tag/"* ]] || fail 'Unexpected latest release location.'
+        version=${terminal#"$official/releases/tag/v"}
+        [[ $version =~ ^$stable$ ]] || fail 'Expected a stable release tag from the official repository.'
+    fi
     fetch() {
-        if [[ -d $source ]]; then
+        if [[ -n $source ]]; then
             cp -- "$source/$1" "$scratch/$1"
-        elif [[ $source == https://* ]]; then
-            curl --disable --proto '=https' --proto-redir '=https' --location --fail --silent --show-error \
-                --connect-timeout 15 --max-time 180 --output "$scratch/$1" "${source%/}/$1"
         else
-            fail 'Expected an existing release directory or HTTPS URL.'
+            local effective
+            effective=$(download --output "$scratch/$1" --write-out '%{url_effective}' \
+                "$official/releases/download/v$version/$1")
+            case $effective in
+                "$official/releases/download/v$version/$1"|https://release-assets.githubusercontent.com/*|https://objects.githubusercontent.com/*) ;;
+                *) fail 'Unexpected GitHub asset location.' ;;
+            esac
         fi
     }
     fetch SHA256SUMS.txt
+    if [[ -n $source ]]; then
+        version=$(python3 -I - "$scratch/SHA256SUMS.txt" <<'PYVERSION'
+import re
+import sys
+from pathlib import Path
+
+text = Path(sys.argv[1]).read_text(encoding="ascii")
+versions = re.findall(r"(?m)^[a-fA-F0-9]{64} [ *]romprepper-([0-9]+\.[0-9]+\.[0-9]+)-linux-x86_64\.tar\.gz$", text)
+if len(versions) != 1:
+    sys.exit("Expected one stable RomPrepper release in the checksum manifest.")
+print(versions[0])
+PYVERSION
+)
+        [[ $version =~ ^$stable$ ]] || fail 'Expected a stable release version.'
+    fi
+    native_version=$version-1
+    case $method in
+        arch) asset="romprepper-$native_version-any.pkg.tar.zst" ;;
+        generic) asset="romprepper-$version-linux-x86_64.tar.gz" ;;
+    esac
     fetch "$asset"
     digest=$(python3 -I - "$scratch/SHA256SUMS.txt" "$asset" <<'PY'
 import re, sys
@@ -254,21 +349,25 @@ print(matches[0])
 PY
 )
     (cd "$scratch" && printf '%s  %s\n' "$digest" "$asset" | sha256sum -c -) || fail 'Checksum verification failed.'
-    if ((!check)); then
-        local installed
-        case $method in
-            arch)
+    case $method in
+        arch)
+            [[ $(pacman -Qp -- "$scratch/$asset") == "romprepper $native_version" ]] ||
+                fail 'Arch package name or version mismatch.'
+            if ((!check)); then
                 installed=$(pacman -Q romprepper 2>/dev/null || :)
                 if [[ $installed == "romprepper $native_version" ]]; then
                     echo "RomPrepper $version is already installed."
+                elif [[ -n $installed && $(vercmp "${installed#romprepper }" "$native_version") -gt 0 ]]; then
+                    fail 'Refusing to downgrade.'
                 else
-                    sudo pacman -U -- "$scratch/$asset"
-                fi ;;
-            generic)
-                check_generic_runtime
-                generic install "$version" "$scratch/$asset" ;;
-        esac
-    fi
+                    install_arch "$scratch/$asset" "$asset" "$digest" "$native_version" </dev/tty
+                fi
+            fi ;;
+        generic)
+            if ((!check)); then
+                generic install "$version" "$scratch/$asset"
+            fi ;;
+    esac
 }
 
 main "$@"
