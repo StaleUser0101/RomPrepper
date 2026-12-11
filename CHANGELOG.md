@@ -6,6 +6,7 @@
 
 ## RomPrepper 2.2.0
 
+- Keep Settings and its Game Systems actions within narrow windows on older Qt builds.
 - Atomically replace verified files after confirmation and verify the identities of opted-in source files before deleting them in place.
 - Verify the revised workflows on Btrfs, ext4, exFAT and FAT32 images. Keep historical recovery files, archive and conversion checks, and the FAT32 file-size limit.
 - List valid multi-disc folders by their complete `.m3u` name, flag invalid folders and show the resolved XDG output path.
