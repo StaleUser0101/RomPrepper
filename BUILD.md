@@ -4,8 +4,8 @@ Build from the sanitized public source on Linux x86-64. Commands need Bash, Pyth
 
 ```bash
 mkdir -p ../RomPrepper/dist
-bash packaging/build.sh "$(pwd)/../RomPrepper/dist/2.2.0"
-cd ../RomPrepper/dist/2.2.0
+bash packaging/build.sh "$(pwd)/../RomPrepper/dist/2.2.0-local"
+cd ../RomPrepper/dist/2.2.0-local
 sha256sum -c SHA256SUMS.txt
 ```
 
@@ -13,7 +13,7 @@ Choose a new output directory outside the source checkout. The builder uses the 
 
 ## Install or inspect
 
-To inspect the installer before running it, download it from the official latest stable release. The installer checks the selected download when run with `--check`. The version-independent commands apply once the revised installer is published.
+To inspect the installer before running it, download it from the official latest stable release. The installer checks the selected download when run with `--check`. The version-independent URL supports fresh installations and upgrades from the official release channel.
 
 ```bash
 curl -q --proto '=https' --proto-redir '=https' -fsSLO https://github.com/StaleUser0101/RomPrepper/releases/latest/download/install.sh
@@ -28,9 +28,9 @@ The optional one-line install uses the same release channel. Running it authoriz
 curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/StaleUser0101/RomPrepper/releases/latest/download/install.sh | bash
 ```
 
-For a downloaded release or a local candidate, keep all four files together. Run `sha256sum -c SHA256SUMS.txt`, inspect `install.sh` and the selected archive, then run `bash install.sh --check .` and `bash install.sh .`. The installer rejects unstable tags and downgrades. The unsigned release relies on the official GitHub HTTPS channel for publisher trust. A SHA-256 manifest from the same source detects corruption and cannot independently authenticate that source. The native installer rechecks the checksum and package identity in root-owned staging before invoking pacman under the machine's existing package policy.
+For a downloaded release or a local candidate, keep all four files together. Run `sha256sum -c SHA256SUMS.txt`, inspect `install.sh` and the selected archive, then run `bash install.sh --check .` and `bash install.sh .`. The installer rejects unstable tags and downgrades. The installer and release packages are unsigned and rely on the official GitHub HTTPS channel for publisher trust. A SHA-256 manifest from the same source detects corruption and cannot independently authenticate that source. The native installer rechecks the checksum and package identity in root-owned staging before invoking pacman under the machine's existing package policy.
 
-The quick installer selects the Arch package on Arch-family systems and the generic archive elsewhere. Use `bash install.sh --generic` (add `.` for local files) to choose a per-user installation. Debian-family installation is deferred for both delivery methods. Inspection with `--check --generic` is available on those systems.
+The quick installer selects the Arch package on Arch-family systems and the generic archive elsewhere. Use `bash install.sh --generic` (add `.` for local files) to choose a per-user installation. Upgrades retain existing preferences and data. The installer detects an existing managed generic installation when choosing the install method and skips an already-current version. Debian-family installation is deferred for both delivery methods. Inspection with `--check --generic` is available on those systems.
 
 Generic installation checks for Python 3.11+, PySide6 and Qt 6.12.1 or newer within Qt 6, libarchive 3.8.11+ when the 7z library is present, and 7-Zip 26.06+ when found on PATH. Use maintained dependency builds with applicable security updates. See [dependency and redistribution notes](DEPENDENCIES.md). Add `~/.local/bin` to PATH and keep the checked Python runtime on PATH when launching the app.
 

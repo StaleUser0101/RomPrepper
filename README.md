@@ -10,11 +10,11 @@ RomPrepper 2.2.0 is a Linux desktop utility for preparing local ROM collections 
 
 ## Platform compatibility
 
-The [2.1.0 final packages](https://github.com/StaleUser0101/RomPrepper/releases/tag/v2.1.0) passed user acceptance on Omarchy Edge and CachyOS. Omarchy 4.6 Stable offers the reviewed package versions. Installation and launch on Stable remain pending. Debian-family installation remains deferred. The 2.2.0 candidate was tested locally on an Omarchy 4.6 x86-64 build with Qt/PySide6 6.12.1. This is local feasibility evidence. Final-package acceptance and Omarchy Stable compatibility are pending.
+The user verified installation and launch of the [2.2.0 final packages](https://github.com/StaleUser0101/RomPrepper/releases/tag/v2.2.0) on x86-64 Omarchy 4.6 Stable, Omarchy Edge, and CachyOS. Debian-family installation remains deferred.
 
 ## Install
 
-Prefer downloading and inspecting `install.sh` from the latest stable release. Once the revised installer is published, this command selects the latest stable version for a fresh installation or upgrade.
+Prefer downloading and inspecting `install.sh` from the latest stable release. This command selects the latest stable release for a fresh installation or upgrade.
 
 ```bash
 curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/StaleUser0101/RomPrepper/releases/latest/download/install.sh | bash
