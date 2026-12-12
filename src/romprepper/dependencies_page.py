@@ -133,6 +133,8 @@ class DependenciesPage(QWidget):
             title = result.status.value
             if key == "sevenzip" and result.status is Availability.MISSING:
                 title = "Optional — not installed"
+            if key == "sevenzip" and result.status is not Availability.AVAILABLE:
+                title += " · Built-in archive verification still runs"
             if result.version:
                 title = f"{title} · {result.version}"
             status.setText("\n".join(filter(None, (title, result.path, result.detail))))

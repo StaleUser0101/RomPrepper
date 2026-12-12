@@ -123,6 +123,18 @@ class IsoTests(unittest.TestCase):
     def execute(self, plan, **kwargs):
         return execute_iso(plan, plan.initial_selection, self.cancellation, kwargs.pop("report", lambda _: None), **kwargs)
 
+    @patch("romprepper.processing.source_recovery._check_filesystem")
+    def test_authorized_iso_deletion_accepts_cue_playback_flags(self, _filesystem):
+        self.cue.write_text(self.cue.read_text().replace("TRACK 02 AUDIO", "TRACK 02 AUDIO\n    FLAGS PRE"))
+        plan = self.preview(delete_sources=True)
+        self.assertEqual(plan.initial_selection, {0}, plan.candidates)
+        self.assertIn("audio pre-emphasis", plan.warnings[0])
+        approval = plan.deletion_approval({0})
+        self.assertEqual({original.path for original in approval.originals}, {self.cue, self.binary})
+        result = self.execute(plan, deletion=approval)
+        self.assertTrue(result.completed, result.errors)
+        self.assertEqual(set(result.deleted_sources), {str(self.cue), str(self.binary)})
+
     def test_mixed_mode_names_wav_structure_and_source_keep(self):
         originals = (self.cue.read_bytes(), self.binary.read_bytes())
         plan = self.preview()

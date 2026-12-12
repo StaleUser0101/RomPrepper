@@ -18,6 +18,7 @@ MAX_EXPANSION = 16 * 1024**3
 MAX_FILE = 8 * 1024**3
 BLOCK = 256 * 1024
 LIBARCHIVE = "libarchive.so.13"
+SEVEN_ZIP_SIGNATURE = b"7z\xbc\xaf\x27\x1c"
 
 
 def _function(library, name, result, *arguments):
@@ -27,8 +28,19 @@ def _function(library, name, result, *arguments):
     return function
 
 
+def _require_7z_signature(fd):
+    # Inspect the same descriptor the decoder will read, without moving its offset.
+    signature = os.pread(fd, len(SEVEN_ZIP_SIGNATURE), 0)
+    if signature.startswith((b"MZ", b"\x7fELF")):
+        raise ValueError("Self-extracting executables are unsupported. Choose a standard 7z archive.")
+    if signature != SEVEN_ZIP_SIGNATURE:
+        raise ValueError("Invalid 7z signature. Choose a standard 7z archive.")
+
+
 @contextmanager
 def _seven(stream=None, *, library=None):
+    if stream is not None:
+        _require_7z_signature(stream.fileno())
     if library is None:
         library = C.CDLL(LIBARCHIVE)
     pointer, integer = C.c_void_p, C.c_int
@@ -227,18 +239,20 @@ def main():
     if sys.argv[1:] == ["--check-libarchive"]:
         print(json.dumps(libarchive_status()))
         return 0
-    if len(sys.argv) == 4 and sys.argv[1] == "--test-tool":
-        from .files import absolute, regular_reader
-
-        utility, source = map(absolute, sys.argv[2:])
-        format_name = "zip" if source.suffix.casefold() == ".zip" else "7z"
-        with regular_reader(source) as (stream, _):
-            fd = stream.fileno()
-            return subprocess.run(
-                [str(utility), "t", f"-t{format_name}", "-bd", "-pROMPREPPER_NO_PASSWORD",
-                 "--", f"/proc/self/fd/{fd}"], stdin=subprocess.DEVNULL, pass_fds=(fd,),
-            ).returncode
     try:
+        if len(sys.argv) == 4 and sys.argv[1] == "--test-tool":
+            from .files import absolute, regular_reader
+
+            utility, source = map(absolute, sys.argv[2:])
+            format_name = "zip" if source.suffix.casefold() == ".zip" else "7z"
+            with regular_reader(source) as (stream, _):
+                fd = stream.fileno()
+                if format_name == "7z":
+                    _require_7z_signature(fd)
+                return subprocess.run(
+                    [str(utility), "t", f"-t{format_name}", "-bd", "-pROMPREPPER_NO_PASSWORD",
+                     "--", f"/proc/self/fd/{fd}"], stdin=subprocess.DEVNULL, pass_fds=(fd,),
+                ).returncode
         print(json.dumps(read_archive(Path(sys.argv[1]), Path(sys.argv[2]) if len(sys.argv) > 2 else None)))
     except (OSError, AttributeError, ValueError, RuntimeError, MemoryError, zipfile.BadZipFile) as error:
         print(f"{type(error).__name__}: {error}", file=sys.stderr)

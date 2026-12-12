@@ -39,6 +39,18 @@ class PlaylistTests(unittest.TestCase):
                         encoding="utf-8")
         return path
 
+    def test_cue_cdtext_sidecar_is_a_reference_and_flags_are_not(self):
+        track = self.root / "track.bin"
+        track.write_bytes(bytes(2048))
+        cdtext = self.root / "Disc text.cdt"
+        cdtext.write_bytes(b"cdtext")
+        cue = self.cue("Game.cue", track.name, 'CDTEXTFILE "Disc text.cdt"\n'
+                       'FILE "track.bin" BINARY\nTRACK 01 MODE1/2048\nFLAGS DCP\nINDEX 01 00:00:00\n')
+        entry, = self.preview().discs
+        self.assertEqual({path for path, _ in entry.inputs}, {cue, track, cdtext})
+        cdtext.unlink()
+        self.assertIn("Missing", self.preview().discs[0].issue)
+
     def test_numeric_grouping_and_exact_read_only_preview(self):
         expected = [f"雪 Game (USA) (Disc {number}).CHD" for number in (1, 2, 10)]
         for filename in reversed(expected):

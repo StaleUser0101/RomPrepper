@@ -80,7 +80,7 @@ class ChdCandidate:
     def inputs(self):
         if self.disc is None:
             return ()
-        return tuple(dict(((self.path, self.stamp), *self.disc.files)).items())
+        return tuple(dict(((self.path, self.stamp), *self.disc.references)).items())
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -274,14 +274,18 @@ def prepare_chd(options, cancellation, report=lambda _: None):
             except UnsafePath:
                 if path.suffix.casefold() in {".cue", ".gdi"} and media == "DVD":
                     disc = read_disc(options.source, path, stamp, "CD")
-                    for _, track_stamp in disc.files:
+                    for _, track_stamp in disc.references:
                         references.setdefault(track_stamp.identity, set()).add(path)
                 raise
-            for _, track_stamp in disc.files:
+            for _, track_stamp in disc.references:
                 references.setdefault(track_stamp.identity, set()).add(path)
             if not selected:
                 continue
             item = replace(item, disc=disc)
+            if any(_reserved(part) for ref, _ in disc.metadata_files for part in ref.relative_to(options.source).parts):
+                raise UnsafePath("CDTEXTFILE enters private application storage")
+            if disc.playback_warning:
+                warnings.append(f"{path.name}: {disc.playback_warning}")
             label = labels[path]
             group = tuple(groups.get(label.key, (path,)))
             issue = group_issues[label.key]

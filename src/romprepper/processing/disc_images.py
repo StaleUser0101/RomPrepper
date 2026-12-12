@@ -9,6 +9,13 @@ from .files import FileStamp, UnsafePath, contained, regular_reader, snapshot
 EXTENSIONS = {".cue", ".gdi", ".iso"}
 GD_HIGH_DENSITY_LBA = 45000
 GD_DENSITY_MARKERS = ("SINGLE-DENSITY AREA", "HIGH-DENSITY AREA")
+CUE_METADATA = frozenset({"TITLE", "PERFORMER", "SONGWRITER", "ISRC", "CATALOG", "FLAGS"})
+CUE_FLAGS = frozenset({"DCP", "4CH", "PRE", "SCMS"})
+PLAYBACK_FLAG_NAMES = {"PRE": "audio pre-emphasis", "4CH": "four-channel audio"}
+CUE_PLAYBACK_WARNING = (
+    "Output may omit audio pre-emphasis or four-channel audio flags. "
+    "Clear source deletion to keep the original disc files."
+)
 SECTOR_BYTES = {"MODE1/2048": 2048, "MODE1/2352": 2352, "MODE2/2352": 2352, "AUDIO": 2352}
 
 
@@ -22,6 +29,7 @@ class Track:
     postgap: int | None = None
     lba: int | None = None
     density: str | None = None
+    flags: tuple[str, ...] = ()
 
 
 @dataclass(frozen=True)
@@ -30,6 +38,19 @@ class Disc:
     rationale: str
     files: tuple[tuple[Path, FileStamp], ...]
     tracks: tuple[Track, ...] = ()
+    metadata_files: tuple[tuple[Path, FileStamp], ...] = ()
+
+    @property
+    def references(self):
+        return self.files + self.metadata_files
+
+    @property
+    def playback_warning(self):
+        flags = {flag for track in self.tracks if track.mode == "AUDIO" for flag in track.flags}
+        affected = [name for flag, name in PLAYBACK_FLAG_NAMES.items() if flag in flags]
+        if not affected:
+            return ""
+        return f"Output may omit playback flags for {' and '.join(affected)}."
 
     @property
     def gd_cue(self):
@@ -76,6 +97,8 @@ class Disc:
                 lines.append(f'FILE "{names[track.file]}" BINARY')
                 previous = track.file
             lines.append(f"  TRACK {track.number:02} {track.mode}")
+            if track.flags:
+                lines.append(f"    FLAGS {' '.join(track.flags)}")
             if track.pregap is not None:
                 lines.append(f"    PREGAP {msf(track.pregap)}")
             lines.extend(f"    INDEX {index:02} {msf(frames)}" for index, frames in track.indexes)
@@ -118,8 +141,15 @@ def _frames(value):
     return (mins * 60 + seconds) * 75 + frames
 
 
+def _cdtext_name(value):
+    match = re.fullmatch(r'(?:"([^"]+)"|([^\s"]+))', value)
+    if not match:
+        raise UnsafePath("Invalid CUE CDTEXTFILE reference")
+    return match[1] or match[2]
+
+
 def _cue(lines, reference):
-    files, tracks = [], []
+    files, tracks, metadata_files = [], [], []
     density = None
     for line in lines:
         key, _, arg = line.partition(" ")
@@ -149,6 +179,20 @@ def _cue(lines, reference):
                 raise UnsafePath("Unsupported CUE track number or mode")
             tracks.append(dict(number=int(match[1]), mode=match[2].upper(), file=len(files) - 1, indexes=[],
                                density=density))
+        elif key == "CDTEXTFILE":
+            if tracks or metadata_files:
+                raise UnsafePath("CUE CDTEXTFILE must appear once before the first track")
+            metadata_files.append(reference(_cdtext_name(arg)))
+        elif key in CUE_METADATA:
+            if not arg:
+                raise UnsafePath(f"Missing CUE {key} value")
+            if key in {"FLAGS", "ISRC"} and (not tracks or tracks[-1]["file"] != len(files) - 1):
+                raise UnsafePath(f"CUE {key} requires a current track")
+            if key == "FLAGS":
+                flags = tuple(arg.upper().split())
+                if not CUE_FLAGS.issuperset(flags) or len(set(flags)) != len(flags) or "flags" in tracks[-1]:
+                    raise UnsafePath("Invalid or repeated CUE FLAGS")
+                tracks[-1]["flags"] = flags
         elif key in {"INDEX", "PREGAP", "POSTGAP"} and tracks and tracks[-1]["file"] == len(files) - 1:
             current = tracks[-1]
             if key == "INDEX":
@@ -186,7 +230,8 @@ def _cue(lines, reference):
                 if not last < frame < stamp.size // min(sectors):
                     raise UnsafePath("CUE indexes overlap or exceed the track file")
                 last = frame
-    return tuple(files), tuple(Track(**dict(track, indexes=tuple(track["indexes"]))) for track in tracks)
+    parsed_tracks = tuple(Track(**dict(track, indexes=tuple(track["indexes"]))) for track in tracks)
+    return tuple(files), parsed_tracks, tuple(metadata_files)
 
 
 def _gdi(lines, reference):
@@ -255,9 +300,17 @@ def read_disc(root, path, expected, selection, *, inspection_only=False):
             raise UnsafePath("Choose a CUE, GDI or ISO image")
         if selection == "DVD":
             raise UnsafePath("CUE and GDI layouts require CD conversion")
-        files, tracks = (_cue if suffix == ".cue" else _gdi)(_lines(stream),
-            lambda name: _reference(root, path, name))
-    if any(stamp.identity == expected.identity for _, stamp in files):
-        raise UnsafePath("Descriptor and track refer to the same physical file")
+        lines = _lines(stream)
+
+        def reference(name):
+            return _reference(root, path, name)
+
+        if suffix == ".cue":
+            files, tracks, metadata_files = _cue(lines, reference)
+        else:
+            files, tracks = _gdi(lines, reference)
+            metadata_files = ()
+    if any(stamp.identity == expected.identity for _, stamp in files + metadata_files):
+        raise UnsafePath("Descriptor and referenced file are the same physical file")
     return Disc("CD", "Validated CUE tracks" if suffix == ".cue" else "Validated GDI tracks; uses the CD converter",
-                files, tracks)
+                files, tracks, metadata_files)

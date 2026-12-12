@@ -150,8 +150,8 @@ class ChdTests(unittest.TestCase):
         cue, track = self.cue()
         audio = self.source / "sound.bin"
         audio.write_bytes(b"a" * 2352 * 24)
-        cue.write_text(cue.read_text() +
-                       ' TRACK 02 AUDIO\n INDEX 00 00:00:10\n INDEX 01 00:00:12\n'
+        cue.write_text('TITLE "Disc title"\n' + cue.read_text() +
+                       ' TRACK 02 AUDIO\n FLAGS DCP\n INDEX 00 00:00:10\n INDEX 01 00:00:12\n'
                        'FILE "sound.bin" BINARY\n TRACK 03 AUDIO\n PREGAP 00:00:02\n INDEX 01 00:00:00\n')
         disc = disc_images.read_disc(self.source, cue, snapshot(cue), "Automatic")
         self.assertEqual([item.mode for item in disc.tracks], ["MODE1/2352", "AUDIO", "AUDIO"])
@@ -159,9 +159,21 @@ class ChdTests(unittest.TestCase):
         canonical = disc.descriptor(".cue", ["track-01.bin", "track-02.bin"])
         self.assertIn("INDEX 00 00:00:10", canonical)
         self.assertIn("PREGAP 00:00:02", canonical)
+        self.assertIn("FLAGS DCP", canonical)
+        self.assertFalse(disc.playback_warning)
         self.assertNotIn(track.name, canonical)
         result = self.execute(self.plan())
         self.assertEqual(result.state, State.COMPLETED, result.errors)
+
+    def test_cue_flags_reject_unknown_values_and_missing_track(self):
+        cue, _ = self.cue()
+        text = cue.read_text()
+        for invalid in (f"FLAGS PRE\n{text}", text.replace(" INDEX", " FLAGS UNKNOWN\n INDEX"),
+                        text.replace(" INDEX", " FLAGS PRE PRE\n INDEX")):
+            with self.subTest(cue=invalid):
+                cue.write_text(invalid)
+                with self.assertRaisesRegex(UnsafePath, "CUE FLAGS"):
+                    disc_images.read_disc(self.source, cue, snapshot(cue), "Automatic")
 
     def test_gd_cue_refuses_chd_with_plain_cd_metadata(self):
         cue, track = self.cue()

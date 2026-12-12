@@ -1,5 +1,12 @@
 # Changelog
 
+## 2.2.1
+
+- Accept standard CUE flags and allow authorized deletion after required track and ownership checks. Warn in preview when conversion may omit audio playback flags.
+- Validate the standard 7z signature before preview, extraction, or supplemental integrity checks. Self-extracting executables are refused.
+- Keep supplemental 7-Zip checking optional. Report missing or unsuitable versions in Settings.
+- Add native Debian 13 and Ubuntu 26.04 installation and an opt-in isolated runtime for Mint 22.3 evaluation.
+
 ## 2.2.0
 
 ### Added

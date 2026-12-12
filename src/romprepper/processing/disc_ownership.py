@@ -5,7 +5,7 @@ import re
 from dataclasses import dataclass
 from pathlib import Path
 
-from .disc_images import _lines
+from .disc_images import CUE_METADATA, _cdtext_name, _lines
 from .files import (
     UnsafePath, absolute, contained, directory_identity, is_operation_temporary,
     open_directory, regular_reader, snapshot,
@@ -14,10 +14,7 @@ from .replacement import is_recovery_directory
 from .source_recovery import capture_original
 
 DESCRIPTORS = frozenset({".cue", ".gdi"})
-CUE_DIRECTIVES = frozenset({
-    "TRACK", "INDEX", "PREGAP", "POSTGAP", "REM", "TITLE", "PERFORMER", "SONGWRITER",
-    "ISRC", "CATALOG", "FLAGS",
-})
+CUE_DIRECTIVES = CUE_METADATA | {"TRACK", "INDEX", "PREGAP", "POSTGAP", "REM"}
 
 
 def reserved(name):
@@ -46,10 +43,7 @@ def _reference_names(path, stamp):
                     raise UnsafePath("Unrecognized CUE FILE reference")
                 paths.append(match[1] or match[2])
             elif name == "CDTEXTFILE":
-                match = re.fullmatch(r'(?:"([^"]+)"|([^\s"]+))', parts[0] if parts else "")
-                if not match:
-                    raise UnsafePath("Unrecognized CUE CDTEXTFILE reference")
-                paths.append(match[1] or match[2])
+                paths.append(_cdtext_name(parts[0] if parts else ""))
             elif name not in CUE_DIRECTIVES:
                 raise UnsafePath(f"Unrecognized CUE reference directive: {name}")
     else:

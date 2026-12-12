@@ -8,7 +8,7 @@ from dataclasses import dataclass, replace
 from pathlib import Path
 from uuid import uuid4
 
-from .disc_images import _frames, _lines, _reference
+from .disc_images import CUE_METADATA, _cdtext_name, _frames, _lines, _reference
 from .disc_ownership import reserved
 from .disc_sets import disc_identity, disc_tags
 from .files import (
@@ -48,6 +48,7 @@ def _validate_entry_name(name):
 
 def _cue_references(lines):
     names = []
+    cdtext = None
     number = 0
     file_has_track = False
     indexes = []
@@ -67,6 +68,10 @@ def _cue_references(lines):
                 raise UnsafePath("Invalid CUE FILE declaration or FILE without a track.")
             names.append(match[1] or match[2])
             file_has_track, indexes, last_frame = False, [], -1
+        elif key == "CDTEXTFILE":
+            if cdtext is not None or number:
+                raise UnsafePath("CUE CDTEXTFILE must appear once before the first track.")
+            cdtext = _cdtext_name(value)
         elif key == "TRACK":
             finish_track()
             match = re.fullmatch(r"([0-9]{2})\s+(\S+)", value)
@@ -85,12 +90,12 @@ def _cue_references(lines):
             indexes.append(index)
         elif key in {"PREGAP", "POSTGAP"} and file_has_track:
             _frames(value)
-        elif key not in {"REM", "TITLE", "PERFORMER", "SONGWRITER", "ISRC", "CATALOG", "FLAGS"}:
+        elif key != "REM" and key not in CUE_METADATA:
             raise UnsafePath(f"Unsupported CUE directive: {key}.")
     finish_track()
     if not file_has_track:
         raise UnsafePath("CUE descriptor has no tracks or ends with an unused FILE.")
-    return names
+    return [*names, cdtext] if cdtext is not None else names
 
 
 def _gdi_references(lines):

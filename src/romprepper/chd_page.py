@@ -9,6 +9,7 @@ from PySide6.QtWidgets import (
 
 from .operation_widgets import OperationPanel, ProcessingResultDialog, _read_only
 from .processing.chd import ChdOptions, ChdPlan, execute_chd, prepare_chd
+from .processing.disc_images import CUE_PLAYBACK_WARNING
 from .processing.disc_ownership import source_boundary
 from .processing.files import UnsafePath, absolute
 from .processing.operations import State
@@ -254,7 +255,11 @@ class DiscConversionForm(ToolForm):
                                  f"{protected:,} protected/conflicting · "
                                  f"{len(items)-len(self.plan.initial_selection)-protected:,} other blocked\n"
                                  f"{len(self.model.selected):,} selected")
-            self.summary.setText(self.summary.text() + self._selection_summary(items, selected))
+            summary = self.summary.text() + self._selection_summary(items, selected)
+            if self.plan.options.delete_sources and any(
+                    items[index].disc and items[index].disc.playback_warning for index in self.model.selected):
+                summary += "\n" + CUE_PLAYBACK_WARNING
+            self.summary.setText(summary)
             message = self.plan.tool.issue
         else:
             self.summary.setText("Preview files to inspect formats, destinations, and verification options.")

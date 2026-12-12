@@ -51,8 +51,13 @@ def compare_cd(directory, descriptor, files, tracks, reader, cancellation):
     if stamp is None:
         raise UnsafePath("Missing CD readback descriptor")
     with reader(descriptor, stamp) as stream:
-        parser = _gdi if Path(descriptor).suffix == ".gdi" else _cue
-        actual_files, actual_tracks = parser(_lines(stream), reference)
+        lines = _lines(stream)
+        if Path(descriptor).suffix == ".gdi":
+            actual_files, actual_tracks = _gdi(lines, reference)
+        else:
+            # Readback compares sector bytes and track layout. CUE attributes
+            # that the output format may omit are disclosed separately in preview.
+            actual_files, actual_tracks, _ = _cue(lines, reference)
     expected = tuple(track_slices(files, tracks))
     actual = tuple(track_slices(actual_files, actual_tracks))
     if len(actual) != len(expected):

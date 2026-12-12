@@ -8,7 +8,7 @@ RomPrepper is a Linux desktop application for preparing local retro game librari
 
 ## Compatibility and installation
 
-RomPrepper 2.2.0 installation and launch were verified on x86-64 Omarchy 4.6 Stable, Omarchy Edge, and CachyOS. The release includes an Arch package and a managed per-user installer for compatible Linux x86-64 systems. Debian-family installation is unavailable through the installer.
+RomPrepper 2.2.0 installation and launch were verified on x86-64 Omarchy 4.6 Stable, Omarchy Edge, and CachyOS. The release includes an Arch package and a managed per-user installer for compatible Linux x86-64 systems. The 2.2.1 package adds installation routes for Debian 13 and Ubuntu 26.04. On Mint 22.3, the same installer provisions a private PySide6 runtime. [Installation guide](BUILD.md)
 
 Download from [GitHub Releases](https://github.com/StaleUser0101/RomPrepper/releases/latest). The [installation guide](BUILD.md#install-or-inspect) covers prerequisites, checksum verification, installation, upgrades, and removal. See [dependency and redistribution notes](DEPENDENCIES.md) for feature requirements.
 
@@ -21,6 +21,8 @@ PYTHONPATH=src python -m romprepper
 ```
 
 ## Convert to CHD
+
+Standard CUE flags and disc metadata are accepted. Descriptive metadata may be omitted during conversion. When output may omit audio pre-emphasis or four-channel flags, the preview displays a warning before processing. Clear the source-deletion checkbox to keep the original disc files.
 
 1. In **Settings → Dependencies**, recheck chdman or select an existing trusted executable and save. On Arch and Omarchy, [Arch’s mame-tools package](https://archlinux.org/packages/extra/x86_64/mame-tools/) supplies chdman. A missing tool leaves discovery and the other workspaces available.
 2. Open **Convert to CHD** and select a source folder or an individual image. The individual image takes precedence. The selected source system folder bounds image and track references and is the default output root. Choose **Custom folder** to use a different root. Single-disc CHDs go directly into the output root. Multi-disc CHDs go into named game folders with numbered filenames.

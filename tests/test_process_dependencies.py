@@ -106,13 +106,16 @@ class DependencyTests(unittest.TestCase):
         self.assertIs(result.status, Availability.INVALID)
 
     def test_7zip_variant_requires_both_formats(self):
-        self.executable("7zz", "7-Zip (z) 25.01\nFormats:\n 0 C... 7z 7z\nCodecs:")
+        self.executable("7zz", "7-Zip (z) 26.06\nFormats:\n 0 C... 7z 7z\nCodecs:")
         self.assertIs(self.detect()[0].status, Availability.UNSUPPORTED)
-        supported = self.executable("7z", "7-Zip 25.01\nFormats:\n 0 C...+ 7z 7z\n 0 C... Zip zip\nCodecs:")
+        formats = "\nFormats:\n 0 C...+ 7z 7z\n 0 C... Zip zip\nCodecs:"
+        old = self.executable("7z", "7-Zip 25.01" + formats)
+        self.assertIs(self.detect({"sevenzip": str(old)})[0].status, Availability.UNREVIEWED)
+        supported = self.executable("7za", "7-Zip 26.06" + formats)
         result = self.detect()[0]
         self.assertIs(result.status, Availability.AVAILABLE)
         self.assertEqual(result.path, str(supported))
-        self.assertEqual(result.version, "25.01")
+        self.assertEqual(result.version, "26.06")
 
     def test_custom_with_spaces_and_unknown_version(self):
         path = self.executable("bin chunk custom", "binchunker for Unix, version 1.2.2 by Heikki\n"

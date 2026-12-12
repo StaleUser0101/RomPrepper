@@ -41,6 +41,7 @@ class Availability(StrEnum):
     INVALID = "Invalid custom path"
     FAILED = "Probe failed"
     UNSUPPORTED = "Unsupported capabilities"
+    UNREVIEWED = "Optional check disabled"
 
 
 @dataclass(frozen=True)
@@ -80,6 +81,10 @@ def _probe(utility, path, cancellation):
                    for kind in ("7z", "zip")):
             return Detection(utility.key, Availability.UNSUPPORTED, path,
                              detail="ZIP and 7z support could not both be confirmed")
+        # Match the existing release policy for the supplemental checker.
+        if not version or tuple(map(int, version.split("."))) < (26, 6):
+            return Detection(utility.key, Availability.UNREVIEWED, path, version,
+                             "Use 7-Zip 26.06 or later for supplemental checks.")
     elif utility.key == "bchunk":
         if (not version or tuple(map(int, version.split("."))) < (1, 2, 2)
                 or not re.search(r"(?im)^usage:\s+bchunk\b[^\n]*-w", text)

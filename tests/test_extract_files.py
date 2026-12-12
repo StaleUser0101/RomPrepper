@@ -158,6 +158,38 @@ class ExtractFilesTests(unittest.TestCase):
         self.assertFalse(self.destination.exists())
         self.assertEqual(archive.read_bytes(), corrupt)
 
+    def test_nonstandard_7z_rejected_before_decoding_and_supplemental_check(self):
+        from romprepper.processing import archive_worker
+        from romprepper.processing.processes import archive_worker_command
+
+        archive = self.source / "fixture.7z"
+        stage = self.root / "stage"
+        stage.mkdir()
+        (stage / "manifest.json").write_text('{"selected":[],"members":[]}')
+        for payload, message in (
+            (b"MZ fixture", "Self-extracting executables are unsupported"),
+            (b"\x7fELF fixture", "Self-extracting executables are unsupported"),
+            (b"7z", "Invalid 7z signature"),
+        ):
+            with self.subTest(payload=payload):
+                archive.write_bytes(payload)
+                with patch.object(archive_worker.C, "CDLL", side_effect=AssertionError("Decoder opened")):
+                    for output in (None, stage):
+                        with self.assertRaisesRegex(ValueError, message):
+                            archive_worker.read_archive(archive, output)
+                plan = self.prepare(individual=archive)
+                self.assertFalse(plan.initial_selection)
+                self.assertIn(message, plan.candidates[0].issue)
+                result = subprocess.run(
+                    archive_worker_command("--test-tool", "/nonexistent/7z", str(archive)),
+                    capture_output=True, text=True,
+                )
+                self.assertEqual(result.returncode, 1)
+                self.assertIn(message, result.stderr)
+                self.assertEqual(archive.read_bytes(), payload)
+                self.assertFalse(self.destination.exists())
+                self.assertCountEqual(stage.iterdir(), [stage / "manifest.json"])
+
     @unittest.skipUnless(shutil.which("7z"), "real 7z fixture writer unavailable")
     def test_corrupt_7z_blocks_publication_without_standalone_check(self):
         payload = b"fixture ROM payload for 7z CRC test"

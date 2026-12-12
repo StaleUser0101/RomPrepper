@@ -81,6 +81,66 @@ class NativeChdTests(unittest.TestCase):
             self.assertFalse(prepare_library_playlists(root, token).ready)
 
     @unittest.skipUnless(shutil.which("chdman"), "Install chdman to run native CHD integration")
+    def test_cue_flags_allow_keep_or_authorized_source_deletion(self):
+        with tempfile.TemporaryDirectory() as folder:
+            root = Path(folder)
+            source = root / "source"
+            source.mkdir()
+            cue = source / "Mixed Mode.cue"
+            cue.write_text(
+                'CATALOG 1234567890123\nTITLE "Disc title"\nPERFORMER "Disc performer"\n'
+                'SONGWRITER "Writer"\nCDTEXTFILE "Disc text.cdt"\n'
+                'FILE "Data track.bin" BINARY\nTRACK 01 MODE1/2048\nFLAGS DCP\nINDEX 01 00:00:00\n'
+                'FILE "Audio track.bin" BINARY\nTRACK 02 AUDIO\nFLAGS PRE 4CH SCMS\n'
+                'TITLE "Audio track"\nISRC USABC2600001\nINDEX 01 00:00:00\n'
+            )
+            (source / "Disc text.cdt").write_bytes(b"\0" * 18)
+            (source / "Data track.bin").write_bytes(b"data" * (2048 * 180 // 4))
+            (source / "Audio track.bin").write_bytes(b"sound!" * (2352 * 180 // 6))
+            originals = {path: path.read_bytes() for path in source.iterdir()}
+            disc = read_disc(source, cue, snapshot(cue), "Automatic")
+            expected_tracks = tuple(track_contents(disc))
+            self.assertIn("FLAGS PRE 4CH SCMS", disc.descriptor(".cue", ["one.bin", "two.bin"]))
+            token = Cancellation()
+            keep = prepare_chd(ChdOptions(source, individual=cue, destination=root / "keep"), token)
+            self.assertIn("audio pre-emphasis and four-channel audio", keep.warnings[0])
+            result = execute_chd(keep, {0}, token, lambda _: None)
+            self.assertEqual(len(result.completed), 1, result.errors)
+            self.assertFalse(result.deleted_sources)
+            self.assertEqual({path: path.read_bytes() for path in source.iterdir()}, originals)
+
+            with open_directory(source) as handle:
+                if _filesystem_type(handle) != BTRFS_SUPER_MAGIC:
+                    self.skipTest("Set TMPDIR to a disposable directory on Btrfs")
+            options = ChdOptions(source, individual=cue, destination=root / "delete", delete_sources=True)
+            other = source / "Other.cue"
+            other_track = source / "Other.bin"
+            other_track.write_bytes(b"other".ljust(2048, b"\0"))
+            other.write_text('CDTEXTFILE "Disc text.cdt"\nFILE "Other.bin" BINARY\n'
+                             'TRACK 01 MODE1/2048\nINDEX 01 00:00:00\n')
+            shared = prepare_chd(options, token)
+            self.assertFalse(shared.deletion_approval({0}).originals)
+            self.assertIn("Shared source reference", shared.candidates[0].deletion_issue)
+            other.unlink()
+            other_track.unlink()
+
+            plan = prepare_chd(options, token)
+            self.assertFalse(plan.ownership.issues)
+            self.assertEqual(plan.initial_selection, {0}, plan.candidates)
+            approval = plan.deletion_approval({0})
+            self.assertEqual({original.path for original in approval.originals}, set(originals))
+            result = execute_chd(plan, {0}, token, lambda _: None, deletion=approval)
+            self.assertEqual(len(result.completed), 1, result.errors)
+            self.assertEqual(set(result.deleted_sources), set(map(str, originals)))
+            self.assertFalse(any(path.exists() for path in originals))
+            readback = root / "readback.cue"
+            subprocess.run(["chdman", "extractcd", "-i", result.completed[0], "-o", str(readback),
+                            "-ob", str(root / "track-%t.bin"), "-sb"],
+                           check=True, capture_output=True, timeout=60)
+            actual = read_disc(root, readback, snapshot(readback), "Automatic")
+            self.assertEqual(tuple(track_contents(actual)), expected_tracks)
+
+    @unittest.skipUnless(shutil.which("chdman"), "Install chdman to run native CHD integration")
     def test_dreamcast_cue_matches_legacy_gdrom(self):
         executable = shutil.which("chdman")
         with tempfile.TemporaryDirectory(prefix="romprepper-native-gd-cue-") as folder:

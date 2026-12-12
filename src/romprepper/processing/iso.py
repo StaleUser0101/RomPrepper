@@ -105,7 +105,7 @@ class IsoCandidate:
 
     @property
     def inputs(self):
-        return ((self.path, self.stamp), *self.disc.files) if self.disc else ()
+        return ((self.path, self.stamp), *self.disc.references) if self.disc else ()
 
 
 @dataclass(frozen=True, kw_only=True)
@@ -245,8 +245,10 @@ def prepare_iso(options, cancellation, report=lambda _: None):
             if stamp is None:
                 raise UnsafePath("Descriptor disappeared during discovery")
             item = replace(item, stamp=stamp, disc=read_disc(root, path, stamp, "CD"))
-            if any(reserved(part) for track, _ in item.disc.files for part in track.relative_to(root).parts):
+            if any(reserved(part) for track, _ in item.disc.references for part in track.relative_to(root).parts):
                 raise UnsafePath("Track reference enters private application storage")
+            if item.disc.playback_warning:
+                warnings.append(f"{path.name}: {item.disc.playback_warning}")
             if ownership:
                 identities = {source.identity for _, source in item.inputs}
                 item = replace(item, shared=tuple(descriptor for descriptor, other, tracks in ownership.descriptors
@@ -444,7 +446,7 @@ def _convert_file(plan, item, file_index, outputs, stage_fd, cancellation, repor
     # Starting at the earliest stored sector retains pregap content. Explicit gap
     # commands describe virtual layout and add no sectors to the input BIN.
     tracks = tuple(replace(out.track.track, file=0, indexes=((1, out.track.first_sector),),
-                           pregap=None, postgap=None) for out in outputs)
+                           pregap=None, postgap=None, flags=()) for out in outputs)
     canonical = replace(item.disc, files=((source, expected),), tracks=tracks)
     (stage / "disc.cue").write_text(canonical.descriptor(".cue", ["disc.bin"]), encoding="ascii")
     with _staged_reader(stage_fd, "disc.bin", staged) as stream:

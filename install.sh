@@ -10,20 +10,22 @@ import fcntl
 import os
 from pathlib import Path
 import shutil
+import subprocess
 import re
 import sys
 import tarfile
 import tempfile
 
-action, version, artifact = sys.argv[1:]
+action, version, artifact, runtime, digest = sys.argv[1:]
 home = Path.home()
 data = Path(os.environ.get("XDG_DATA_HOME") or home / ".local/share")
 if not data.is_absolute():
     data = home / ".local/share"
 root = data / "romprepper-install"
 current = root / "current"
+command = home / ".local/bin/romprepper"
 paths = {
-    home / ".local/bin/romprepper": current / "bin/romprepper",
+    command: current / "bin/romprepper",
     data / "applications/romprepper.desktop": current / "share/applications/romprepper.desktop",
 }
 for size in (32, 48, 64, 128, 256, 512):
@@ -38,6 +40,42 @@ def exists(path):
 
 def owned_link(link, target):
     return link.is_symlink() and link.readlink() == target
+
+def install_qt(release):
+    requirements = release / "qt-requirements.txt"
+    requirements.write_text(
+        "PySide6-Essentials==6.12.1 --hash=sha256:a00502f8690532b30eb5a40fc2b9268cb43448c668030812f29b542c09f5cec2\n"
+        "shiboken6==6.12.1 --hash=sha256:d03e14ac31e1c14929ac3962120000165a14d87ffef518c6b06457786c1b6f03\n",
+        encoding="ascii",
+    )
+    subprocess.run([sys.executable, "-I", "-m", "venv", str(release / "runtime")], check=True)
+    python = release / "runtime/bin/python"
+    pip_env = {key: value for key, value in os.environ.items() if not key.startswith("PIP_")}
+    pip_env["PIP_CONFIG_FILE"] = os.devnull
+    subprocess.run([python, "-I", "-m", "pip", "--disable-pip-version-check", "--no-input", "install",
+                    "--index-url", "https://pypi.org/simple", "--only-binary=:all:", "--no-deps",
+                    "--no-cache-dir", "--require-hashes", "-r", requirements], env=pip_env, check=True)
+    subprocess.run([python, "-I", "-c", "from PySide6 import QtWidgets; from shiboken6 import Shiboken"],
+                   check=True)
+    launcher = release / "bin/romprepper"
+    launcher.rename(launcher.with_suffix(".py"))
+    launcher.write_text(
+        '#!/bin/sh\n'
+        'launcher=$(realpath -- "$0") || exit 1\n'
+        'bin=${launcher%/*}\n'
+        'exec "$bin/../runtime/bin/python" -I "$bin/romprepper.py" "$@"\n'
+    )
+    launcher.chmod(0o755)
+
+    # The desktop session may have started before ~/.local/bin existed.
+    desktop = release / "share/applications/romprepper.desktop"
+    text = desktop.read_text(encoding="utf-8")
+    if "\nExec=romprepper\n" not in text or any(ord(c) < 32 for c in str(command)):
+        raise ValueError("Cannot register the desktop launcher.")
+    argument = re.sub(r'([\\`"$])', r'\\\1', str(command)).replace("%", "%%")
+    argument = argument.replace("\\", "\\\\")
+    desktop.write_text(text.replace("\nExec=romprepper\n", f'\nExec="{argument}"\n'), encoding="utf-8")
+
 
 def run():
     if root.is_symlink() or (exists(root) and not root.is_dir()):
@@ -82,7 +120,11 @@ def run():
             installed = re.fullmatch(r"RomPrepper ([0-9]+\.[0-9]+\.[0-9]+)", version_file.read_text().strip())
             if installed is None or tuple(map(int, installed[1].split("."))) > tuple(map(int, version.split("."))):
                 raise ValueError("Cannot upgrade this generic installation to the selected release.")
+        installed_digest = current / "archive-sha256"
         if (version_file.is_file() and version_file.read_text().strip() == f"RomPrepper {version}"
+                and installed_digest.is_file() and not installed_digest.is_symlink()
+                and installed_digest.read_text(encoding="ascii").strip() == digest
+                and (current / "runtime").is_dir() == (runtime == "isolated")
                 and all(owned_link(link, target) for link, target in paths.items())):
             print(f"RomPrepper {version} is already installed.")
             return
@@ -126,6 +168,9 @@ def run():
             expected = f'__version__ = "{version}"'
             if expected not in application.read_text(encoding="utf-8").splitlines():
                 raise ValueError("Archive application identity or version mismatch.")
+            if runtime == "isolated":
+                install_qt(release)
+            (release / "archive-sha256").write_text(digest + "\n", encoding="ascii")
             for link, target in paths.items():
                 link.parent.mkdir(parents=True, exist_ok=True)
                 if not exists(link):
@@ -147,13 +192,13 @@ def run():
 
 try:
     run()
-except (OSError, ValueError, tarfile.TarError) as error:
+except (OSError, ValueError, tarfile.TarError, subprocess.SubprocessError) as error:
     sys.exit(f"RomPrepper: {error}")
 PY
 }
 
 check_generic_runtime() {
-    python3 -I - <<'PYTHON'
+    python3 -I - "$1" <<'PYTHON'
 import ctypes
 import re
 import shutil
@@ -177,24 +222,26 @@ if sys.version_info < (3, 11) or not all(
 ):
     sys.exit("RomPrepper: Generic installation requires Python 3.11+ and PySide6/Qt 6.12.1 or newer within Qt 6.")
 
-try:
-    archive = ctypes.CDLL("libarchive.so.13")
-except OSError:
-    archive = None
-if archive is not None and archive.archive_version_number() < 3008011:
-    sys.exit("RomPrepper: Update libarchive to 3.8.11 or newer before installing.")
-
-for name in ("7zz", "7z", "7za"):
-    executable = shutil.which(name)
-    if executable is None:
-        continue
+if not version_at_least(sys.argv[1], (2, 2, 1)):
     try:
-        banner = subprocess.check_output([executable, "i"], timeout=2, text=True, errors="replace")
-    except (OSError, subprocess.SubprocessError):
-        sys.exit(f"RomPrepper: Could not verify the version of {name}.")
-    match = re.search(r"(?im)^\s*7-Zip(?:\s+\([^)]*\))?\s+(\d+(?:\.\d+)+)", banner)
-    if match is None or not version_at_least(match[1], (26, 6)):
-        sys.exit(f"RomPrepper: Update {name} to 7-Zip 26.06 or newer before installing.")
+        archive = ctypes.CDLL("libarchive.so.13")
+    except OSError:
+        archive = None
+    if archive is not None and archive.archive_version_number() < 3008011:
+        sys.exit("RomPrepper: Update libarchive to 3.8.11 or newer before installing.")
+
+if not version_at_least(sys.argv[1], (2, 2, 1)):
+    for name in ("7zz", "7z", "7za"):
+        executable = shutil.which(name)
+        if executable is None:
+            continue
+        try:
+            banner = subprocess.check_output([executable, "i"], timeout=2, text=True, errors="replace")
+        except (OSError, subprocess.SubprocessError):
+            sys.exit(f"RomPrepper: Could not verify the version of {name}.")
+        match = re.search(r"(?im)^\s*7-Zip(?:\s+\([^)]*\))?\s+(\d+(?:\.\d+)+)", banner)
+        if match is None or not version_at_least(match[1], (26, 6)):
+            sys.exit(f"RomPrepper: Update {name} to 7-Zip 26.06 or newer before installing.")
 PYTHON
 }
 
@@ -214,57 +261,133 @@ install_arch() {
             echo "RomPrepper: refusing to downgrade." >&2
             exit 1
         fi
+        if ! pacman -T "python>=3.11" "pyside6>=6.12.1" "qt6-base>=6.12.1" hicolor-icon-theme; then
+            pacman -S --needed -- python pyside6 qt6-base hicolor-icon-theme
+        fi
         pacman -U -- "$scratch/$2"
     ' romprepper-install "$1" "$2" "$3" "$4"
 }
 
+debian_package_identity() {
+    dpkg-deb --show --showformat='${Package} ${Version} ${Architecture}' -- "$1"
+}
+
+install_debian() {
+    sudo -- /usr/bin/bash -c '
+        set -euo pipefail
+        export PATH=/usr/sbin:/usr/bin:/sbin:/bin
+        scratch=$(mktemp -d /tmp/romprepper-install.XXXXXXXX)
+        trap "rm -rf -- \"$scratch\"" EXIT
+        chmod 755 "$scratch"
+        install -m644 -- "$1" "$scratch/$2"
+        (cd "$scratch" && printf "%s  %s\n" "$3" "$2" | sha256sum -c -)
+        [[ $(dpkg-deb --show --showformat="\${Package} \${Version} \${Architecture}" -- "$scratch/$2") == "romprepper $4 all" ]]
+        current=$(dpkg-query -W -f="\${Version}" romprepper 2>/dev/null || :)
+        if [[ -n $current ]] && dpkg --compare-versions "$current" gt "$4"; then
+            echo "RomPrepper: refusing to downgrade." >&2
+            exit 1
+        fi
+        apt-get --no-remove install -- "$scratch/$2"
+    ' romprepper-install "$1" "$2" "$3" "$4"
+}
+
+mint_dependencies() {
+    local package
+    local -a missing=()
+    for package in ca-certificates python3-venv hicolor-icon-theme libarchive13t64 \
+        libegl1 libgl1 libglib2.0-0t64 libdbus-1-3 libfontconfig1 libxkbcommon-x11-0 \
+        libxcb-cursor0 libxcb-icccm4 libxcb-image0 libxcb-keysyms1 libxcb-randr0 \
+        libxcb-render-util0 libxcb-shape0 libxcb-xkb1; do
+        if [[ $(dpkg-query -W -f='${db:Status-Status}' "$package" 2>/dev/null || :) != installed ]]; then
+            missing+=("$package")
+        fi
+    done
+    ((${#missing[@]})) || return 0
+    printf 'RomPrepper will use APT to install these missing system packages and their dependencies:\n  %s\n' "${missing[*]}"
+    if ! apt-get --simulate --no-remove install -- "${missing[@]}"; then
+        printf 'RomPrepper will ask to refresh package lists and retry dependency resolution.\n'
+        sudo -- /usr/bin/apt-get update </dev/tty
+        apt-get --simulate --no-remove install -- "${missing[@]}" ||
+            fail 'Could not resolve the required packages from the configured APT repositories.'
+    fi
+    sudo -- /usr/bin/apt-get --no-remove install -- "${missing[@]}" </dev/tty
+}
+
+remove_installation() {
+    local method=$1 generic_root=$2
+    if [[ -L $generic_root ]]; then
+        generic remove "" "" system ""
+        return
+    fi
+    case $method in
+        arch)
+            if pacman -Q romprepper >/dev/null 2>&1; then
+                printf 'RomPrepper will ask pacman to remove the installed package.\n'
+                sudo -- /usr/bin/pacman -R -- romprepper </dev/tty
+            fi ;;
+        deb)
+            if [[ $(dpkg-query -W -f='${db:Status-Status}' romprepper 2>/dev/null || :) == installed ]]; then
+                printf 'RomPrepper will ask APT to remove the installed package.\n'
+                sudo -- /usr/bin/apt-get remove -- romprepper </dev/tty
+            fi ;;
+    esac
+}
+
+os_value() {
+    local name=$1 value
+    value=$(sed -n "s/^${name}=//p" /etc/os-release)
+    case $value in
+        \"*\") value=${value:1:-1} ;;
+        \'*\') value=${value:1:-1} ;;
+    esac
+    printf '%s' "$value"
+}
+
 main() {
-    local method=auto check=0 source= native_version asset digest version installed terminal id="" like=""
+    local method=auto check=0 source= native_version asset digest version installed terminal id="" os_version="" like="" runtime=system remove=0 mint_alias=0
     local official=https://github.com/StaleUser0101/RomPrepper
     local stable='(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)'
     [[ $(uname -s) == Linux && $(uname -m) == x86_64 ]] || fail 'Requires Linux x86-64.'
     [[ $(id -u) != 0 ]] || fail 'Run as the regular desktop user.'
     if [[ ${1:-} == --uninstall ]]; then
-        [[ $# == 1 ]] || fail 'Use --uninstall alone for a generic installation.'
-        generic remove "" ""
-        return
+        [[ $# == 1 ]] || fail 'Use --uninstall by itself.'
+        remove=1
+        shift
     fi
     while (($#)); do
         case $1 in
             --check) check=1 ;;
             --generic) method=generic ;;
+            --mint-runtime) mint_alias=1 ;;
             --help) echo 'Usage: install.sh [--check] [--generic] [RELEASE_DIRECTORY] | --uninstall'; return ;;
             -*) fail "Unknown option: $1" ;;
             *) [[ -z $source && -d $1 ]] || fail 'Give one existing local release directory.'; source=$1 ;;
         esac
         shift
     done
-    read -r id like < <(python3 -I - <<'PYTHON'
-from pathlib import Path
-import shlex
-
-data = {}
-for line in Path("/etc/os-release").read_text().splitlines():
-    key, sep, raw = line.partition("=")
-    if sep and key in {"ID", "ID_LIKE"}:
-        data[key] = " ".join(shlex.split(raw))
-print(data["ID"], data.get("ID_LIKE", ""))
-PYTHON
-) || fail 'Could not identify the distribution.'
+    id=$(os_value ID)
+    os_version=$(os_value VERSION_ID)
+    like=$(os_value ID_LIKE)
     [[ -n $id ]] || fail 'Could not identify the distribution.'
-    case " $id $like " in
-        *" debian "*|*" ubuntu "*|*" linuxmint "*)
-            if ((!check)); then
-                fail 'Installation on Debian-family systems is deferred pending dependency security verification.'
-            fi ;;
+    local data=${XDG_DATA_HOME:-$HOME/.local/share}
+    [[ $data == /* ]] || data=$HOME/.local/share
+    local generic_root=$data/romprepper-install/current
+
+    case "$id:$os_version" in
+        debian:13|ubuntu:26.04)
+            [[ $method != auto ]] || method=deb ;;
+        linuxmint:22.3)
+            method=generic
+            runtime=isolated ;;
+        *)
+            case " $id $like " in
+                *" debian "*|*" ubuntu "*|*" linuxmint "*)
+                    if ((!check && !remove)); then
+                        fail 'This Debian-family release has no verified installation route.'
+                    fi ;;
+            esac ;;
     esac
-    local generic_root
-    generic_root=$(python3 -I -c '
-import os
-from pathlib import Path
-data = Path(os.environ.get("XDG_DATA_HOME") or "")
-print((data if data.is_absolute() else Path.home() / ".local/share") / "romprepper-install/current")
-')
+    (( !mint_alias )) || [[ $runtime == isolated ]] || fail '--mint-runtime requires Linux Mint 22.3.'
     if [[ $method == auto ]]; then
         case " $id $like " in
             *" arch "*)
@@ -276,23 +399,25 @@ print((data if data.is_absolute() else Path.home() / ".local/share") / "romprepp
             *) method=generic ;;
         esac
     fi
+    if ((remove)); then
+        remove_installation "$method" "$generic_root"
+        return
+    fi
     if ((!check)); then
-        if [[ $method == arch && -L $generic_root ]]; then
-            fail 'A generic installation already exists. Uninstall it explicitly before switching to Arch.'
+        if [[ $method != generic && -L $generic_root ]]; then
+            fail 'A generic installation already exists. Uninstall it explicitly before switching to a native package.'
         fi
         if [[ $method == generic ]] && command -v pacman >/dev/null && pacman -Q romprepper >/dev/null 2>&1; then
             fail 'A native installation already exists. Uninstall it explicitly before switching to generic.'
         fi
-        if [[ $method == arch ]]; then
-            pacman -T 'python>=3.11' 'pyside6>=6.12.1' 'qt6-base>=6.12.1' hicolor-icon-theme ||
-                fail 'Install the required Arch dependencies from your normal repositories first.'
-        else
-            check_generic_runtime
+        if [[ $method == generic ]] && command -v dpkg-query >/dev/null &&
+                [[ $(dpkg-query -W -f='${db:Status-Status}' romprepper 2>/dev/null || :) == installed ]]; then
+            fail 'A native installation already exists. Uninstall it explicitly before switching to generic.'
         fi
     fi
 
     scratch=$(mktemp -d)
-    trap 'rm -rf -- "$scratch"' EXIT
+    trap "$(printf 'rm -rf -- %q' "$scratch")" EXIT
     download() {
         curl --disable --proto '=https' --proto-redir '=https' --location --max-redirs 5 \
             --fail --silent --show-error --connect-timeout 15 --max-time 180 "$@"
@@ -318,36 +443,29 @@ print((data if data.is_absolute() else Path.home() / ".local/share") / "romprepp
     }
     fetch SHA256SUMS.txt
     if [[ -n $source ]]; then
-        version=$(python3 -I - "$scratch/SHA256SUMS.txt" <<'PYVERSION'
-import re
-import sys
-from pathlib import Path
-
-text = Path(sys.argv[1]).read_text(encoding="ascii")
-versions = re.findall(r"(?m)^[a-fA-F0-9]{64} [ *]romprepper-([0-9]+\.[0-9]+\.[0-9]+)-linux-x86_64\.tar\.gz$", text)
-if len(versions) != 1:
-    sys.exit("Expected one stable RomPrepper release in the checksum manifest.")
-print(versions[0])
-PYVERSION
-)
+        version=$(sed -nE 's/^[a-fA-F0-9]{64} [ *]romprepper-([0-9]+\.[0-9]+\.[0-9]+)-linux-x86_64\.tar\.gz$/\1/p' "$scratch/SHA256SUMS.txt")
         [[ $version =~ ^$stable$ ]] || fail 'Expected a stable release version.'
+    fi
+    if [[ $runtime == isolated ]] &&
+            ! dpkg --compare-versions "$version" ge 2.2.1; then
+        fail 'The isolated Qt runtime requires RomPrepper 2.2.1 or later.'
+    fi
+    if ((!check)) && [[ $method == generic && $runtime == system ]]; then
+        check_generic_runtime "$version"
     fi
     native_version=$version-1
     case $method in
+        deb) asset="romprepper_${native_version}_all.deb" ;;
         arch) asset="romprepper-$native_version-any.pkg.tar.zst" ;;
         generic) asset="romprepper-$version-linux-x86_64.tar.gz" ;;
     esac
     fetch "$asset"
-    digest=$(python3 -I - "$scratch/SHA256SUMS.txt" "$asset" <<'PY'
-import re, sys
-from pathlib import Path
-matches = [m[1] for line in Path(sys.argv[1]).read_text(encoding="ascii").splitlines()
-           if (m := re.fullmatch(r"([a-fA-F0-9]{64}) [ *]" + re.escape(sys.argv[2]), line))]
-if len(matches) != 1:
-    sys.exit("Expected exactly one checksum for the selected artifact.")
-print(matches[0])
-PY
-)
+    digest=$(awk -v artifact="$asset" '
+        substr($0, 65, 1) == " " && substr($0, 66, 1) ~ /[ *]/ && substr($0, 67) == artifact {
+            print substr($0, 1, 64)
+        }
+    ' "$scratch/SHA256SUMS.txt")
+    [[ $digest =~ ^[a-fA-F0-9]{64}$ ]] || fail 'Expected one SHA-256 checksum for the selected artifact.'
     (cd "$scratch" && printf '%s  %s\n' "$digest" "$asset" | sha256sum -c -) || fail 'Checksum verification failed.'
     case $method in
         arch)
@@ -360,12 +478,35 @@ PY
                 elif [[ -n $installed && $(vercmp "${installed#romprepper }" "$native_version") -gt 0 ]]; then
                     fail 'Refusing to downgrade.'
                 else
+                    printf 'RomPrepper will ask pacman to install the package and any missing runtime dependencies.\n'
                     install_arch "$scratch/$asset" "$asset" "$digest" "$native_version" </dev/tty
+                fi
+            fi ;;
+        deb)
+            [[ $(debian_package_identity "$scratch/$asset") == "romprepper $native_version all" ]] ||
+                fail 'Debian package name, version, or architecture mismatch.'
+            if ((!check)); then
+                installed=$(dpkg-query -W -f='${db:Status-Status} ${Version}' romprepper 2>/dev/null || :)
+                if [[ $installed == "installed $native_version" ]]; then
+                    echo "RomPrepper $version is already installed."
+                else
+                    printf 'RomPrepper will ask APT to install the package and its dependencies.\n'
+                    if ! apt-get --simulate --no-remove install -- "$scratch/$asset"; then
+                        printf 'RomPrepper will ask to refresh package lists and retry dependency resolution.\n'
+                        sudo -- /usr/bin/apt-get update </dev/tty
+                        apt-get --simulate --no-remove install -- "$scratch/$asset" ||
+                            fail 'Could not resolve dependencies from the configured APT repositories.'
+                    fi
+                    install_debian "$scratch/$asset" "$asset" "$digest" "$native_version" </dev/tty
                 fi
             fi ;;
         generic)
             if ((!check)); then
-                generic install "$version" "$scratch/$asset"
+                if [[ $runtime == isolated ]]; then
+                    printf 'RomPrepper uses a private Qt runtime with hash-verified PySide6 and Shiboken wheels from PyPI.\n'
+                    mint_dependencies
+                fi
+                generic install "$version" "$scratch/$asset" "$runtime" "$digest"
             fi ;;
     esac
 }
