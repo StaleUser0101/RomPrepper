@@ -5,7 +5,7 @@
 - Accept standard CUE flags and allow authorized deletion after required track and ownership checks. Warn in preview when conversion may omit audio playback flags.
 - Validate the standard 7z signature before preview, extraction, or supplemental integrity checks. Self-extracting executables are refused.
 - Keep supplemental 7-Zip checking optional. Report missing or unsuitable versions in Settings.
-- Add native Debian 13 and Ubuntu 26.04 installation and an opt-in isolated runtime for Mint 22.3 evaluation.
+- Use one installer for Arch-family systems, Debian 13, Ubuntu 26.04, and Linux Mint 22.3. Resolve system dependencies automatically and provision a private Qt runtime on Mint.
 
 ## 2.2.0
 

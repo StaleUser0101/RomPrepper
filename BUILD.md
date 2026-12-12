@@ -19,7 +19,7 @@ The directory must contain the selected artifact and `SHA256SUMS.txt`.
 The unsigned release uses SHA-256 for download integrity and the official
 GitHub HTTPS channel for publisher trust.
 
-The installer uses pacman on Arch-family systems and APT on Debian 13 and
+The 2.2.1 installer uses pacman on Arch-family systems and APT on Debian 13 and
 Ubuntu 26.04. On Linux Mint 22.3, APT provides any missing system runtime
 libraries, and the installer downloads hash-verified PySide6 Essentials and
 Shiboken 6.12.1 from PyPI into a private virtual environment. Mint installs

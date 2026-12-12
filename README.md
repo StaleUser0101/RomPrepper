@@ -8,7 +8,9 @@ RomPrepper is a Linux desktop application for preparing local retro game librari
 
 ## Compatibility and installation
 
-RomPrepper 2.2.0 installation and launch were verified on x86-64 Omarchy 4.6 Stable, Omarchy Edge, and CachyOS. The release includes an Arch package and a managed per-user installer for compatible Linux x86-64 systems. The 2.2.1 package adds installation routes for Debian 13 and Ubuntu 26.04. On Mint 22.3, the same installer provisions a private PySide6 runtime. [Installation guide](BUILD.md)
+RomPrepper 2.2.1 uses one installer on x86-64 Arch-family systems, Debian 13, Ubuntu 26.04, and Linux Mint 22.3. The installer resolves system dependencies through the distribution package manager. On Mint it creates a private PySide6 runtime and registers a per-user desktop launcher. [Installation guide](BUILD.md)
+
+RomPrepper has run on a live Omarchy Edge Wayland desktop. The 2.2.1 native installer passed container checks on Arch, Debian 13, and Ubuntu 26.04. The Mint route passed installation, graphical launch under virtual X11, upgrade, and removal using the Mint 22.3 Cinnamon filesystem in a disposable container. These isolated checks do not establish live desktop coverage on those distributions.
 
 Download from [GitHub Releases](https://github.com/StaleUser0101/RomPrepper/releases/latest). The [installation guide](BUILD.md#install-or-inspect) covers prerequisites, checksum verification, installation, upgrades, and removal. See [dependency and redistribution notes](DEPENDENCIES.md) for feature requirements.
 
