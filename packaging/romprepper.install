@@ -1,0 +1,20 @@
+# Refresh active Omarchy sessions as their owners. Omarchy handles future
+# theme changes and removes obsolete links when a template disappears.
+refresh_icons() {
+  local runtime uid
+  [ -x /usr/share/omarchy/bin/omarchy-theme-icon-palette ] || return 0
+  for runtime in /run/user/[0-9]*; do
+    [ -S "$runtime/bus" ] || continue
+    uid=${runtime##*/}
+    [ "$uid" -ge 1000 ] || continue
+    systemd-run --quiet --wait --user --machine="$uid@.host" \
+      /usr/bin/bash -c 'if [ -d "$HOME/.local/state/omarchy/current" ]; then
+        export OMARCHY_PATH=/usr/share/omarchy PATH=/usr/share/omarchy/bin:/usr/bin
+        omarchy-theme-set-icons
+      fi' || echo "RomPrepper icon refresh deferred until the next theme change."
+  done
+}
+
+post_install() { refresh_icons; }
+post_upgrade() { refresh_icons; }
+post_remove() { refresh_icons; }

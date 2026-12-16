@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.0
+
+- The Arch package adds theme-aware launcher icons for Omarchy’s Arcade and Papercraft sets. The original full-color icon remains available.
+
 ## 2.2.1
 
 - Accept standard CUE flags and allow authorized deletion after required track and ownership checks. Warn in preview when conversion may omit audio playback flags.

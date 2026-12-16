@@ -1,7 +1,7 @@
 """RomPrepper desktop application."""
 
 APP_NAME = "RomPrepper"
-__version__ = "2.2.1"
+__version__ = "2.3.0"
 RELEASE_STATUS = {
     "": "Stable Release",
     "rc": "Release Candidate",

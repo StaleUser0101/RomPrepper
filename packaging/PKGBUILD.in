@@ -1,0 +1,23 @@
+pkgname=romprepper
+pkgver=@VERSION@
+pkgrel=1
+pkgdesc='Desktop tools for preparing local ROM collections'
+arch=(any)
+license=(MIT)
+depends=('python>=3.11' 'pyside6>=6.12.1' 'qt6-base>=6.12.1' hicolor-icon-theme)
+optdepends=('libarchive: 7z extraction'
+            '7zip: supplemental archive verification'
+            'mame-tools: CHD conversion'
+            'bchunk: ISO conversion')
+install=romprepper.install
+source=('@ARCHIVE@' romprepper.svg.tpl)
+sha256sums=('@PAYLOAD_HASH@' '@ICON_HASH@')
+
+package() {
+    install -d "$pkgdir/usr"
+    cp -a bin lib share "$pkgdir/usr/"
+    local set
+    for set in arcade papercraft; do
+        install -Dm644 romprepper.svg.tpl "$pkgdir/usr/share/omarchy/icons/$set/romprepper.svg.tpl"
+    done
+}

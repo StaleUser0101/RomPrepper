@@ -8,7 +8,8 @@ RomPrepper is a Linux desktop application for preparing local retro game librari
 
 ## Compatibility and installation
 
-RomPrepper 2.2.1 uses one installer on x86-64 Arch-family systems, Debian 13, Ubuntu 26.04, and Linux Mint 22.3. The installer resolves system dependencies through the distribution package manager. On Mint it creates a private PySide6 runtime and registers a per-user desktop launcher. [Installation guide](BUILD.md)
+RomPrepper 2.3.0 uses one installer on x86-64 Arch-family systems, Debian 13, Ubuntu 26.04, and Linux Mint 22.3. The installer resolves system dependencies through the distribution package manager. On Mint it creates a private PySide6 runtime and registers a per-user desktop launcher. [Installation guide](BUILD.md)
+On Omarchy, the Arch package follows theme changes with the Arcade and Papercraft icon sets. To override the launcher artwork, put `romprepper.svg` in `~/.config/omarchy/icons/arcade/` or `~/.config/omarchy/icons/papercraft/` and reapply the set. Select Original to use the full-color cartridge.
 
 RomPrepper has run on a live Omarchy Edge Wayland desktop. The 2.2.1 native installer passed container checks on Arch, Debian 13, and Ubuntu 26.04. The Mint route passed installation, graphical launch under virtual X11, upgrade, and removal using the Mint 22.3 Cinnamon filesystem in a disposable container. These isolated checks do not establish live desktop coverage on those distributions.
 

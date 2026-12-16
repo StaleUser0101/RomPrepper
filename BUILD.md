@@ -19,7 +19,7 @@ The directory must contain the selected artifact and `SHA256SUMS.txt`.
 The unsigned release uses SHA-256 for download integrity and the official
 GitHub HTTPS channel for publisher trust.
 
-The 2.2.1 installer uses pacman on Arch-family systems and APT on Debian 13 and
+The 2.3.0 installer uses pacman on Arch-family systems and APT on Debian 13 and
 Ubuntu 26.04. On Linux Mint 22.3, APT provides any missing system runtime
 libraries, and the installer downloads hash-verified PySide6 Essentials and
 Shiboken 6.12.1 from PyPI into a private virtual environment. Mint installs
@@ -41,7 +41,7 @@ are preserved.
 
 ## Build from source
 
-The builder requires Linux x86-64, Git, Bash, Python 3.11+, GNU tar, gzip, zstd, bsdtar, GNU ar, ImageMagick, and coreutils. It uses external Python and PySide6/Qt runtimes and performs no downloads or system installs. Run from the checkout root with an absolute output path outside the checkout. The output directory must not exist.
+The builder requires Linux x86-64, Git, Bash, Python 3.11+, GNU tar, gzip, zstd, bsdtar, GNU ar, ImageMagick, and coreutils. It uses external Python and PySide6/Qt runtimes. The Arch step requires Arch devtools and elevation to prepare a clean chroot and download build dependencies. Run from the checkout root with an absolute output path outside the checkout. The output directory must not exist.
 
 ```bash
 bash packaging/build.sh "$PWD/../romprepper-build"
