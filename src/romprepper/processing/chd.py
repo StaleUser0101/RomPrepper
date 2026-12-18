@@ -270,7 +270,7 @@ def prepare_chd(options, cancellation, report=lambda _: None):
             # Other descriptors still participate in relationship checks.
             media = options.media if selected else "Automatic"
             try:
-                disc = read_disc(options.source, path, stamp, media, inspection_only=not selected)
+                disc = read_disc(options.source, path, stamp, media)
             except UnsafePath:
                 if path.suffix.casefold() in {".cue", ".gdi"} and media == "DVD":
                     disc = read_disc(options.source, path, stamp, "CD")

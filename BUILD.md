@@ -2,9 +2,13 @@
 
 ## Install, inspect, or update
 
-Use the [official GitHub releases](https://github.com/StaleUser0101/RomPrepper/releases)
-on Linux x86-64. Download and inspect the installer before running it as your
-desktop user. The same command installs or upgrades RomPrepper.
+Run this command as your desktop user to install or upgrade from the latest GitHub release. It executes the downloaded installer immediately.
+
+```bash
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/StaleUser0101/RomPrepper/releases/latest/download/install.sh | bash
+```
+
+To inspect the installer first, use these commands instead.
 
 ```bash
 curl -q --proto '=https' --proto-redir '=https' -fsSLO https://github.com/StaleUser0101/RomPrepper/releases/latest/download/install.sh
@@ -19,7 +23,7 @@ The directory must contain the selected artifact and `SHA256SUMS.txt`.
 The unsigned release uses SHA-256 for download integrity and the official
 GitHub HTTPS channel for publisher trust.
 
-The 2.3.0 installer uses pacman on Arch-family systems and APT on Debian 13 and
+The 2.3.1 installer uses pacman on Arch-family systems and APT on Debian 13 and
 Ubuntu 26.04. On Linux Mint 22.3, APT provides any missing system runtime
 libraries, and the installer downloads hash-verified PySide6 Essentials and
 Shiboken 6.12.1 from PyPI into a private virtual environment. Mint installs

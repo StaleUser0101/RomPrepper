@@ -285,16 +285,20 @@ def _iso(stream, size):
     raise UnsafePath("ISO9660 primary volume, root directory, or descriptor terminator is invalid")
 
 
-def read_disc(root, path, expected, selection, *, inspection_only=False):
+def read_disc(root, path, expected, selection):
     suffix = path.suffix.casefold()
     with regular_reader(path, expected) as (stream, _):
         if suffix == ".iso":
             _iso(stream, expected.size)
-            if selection == "Automatic" and not inspection_only:
-                raise UnsafePath("ISO9660 does not establish physical media type. Select CD or DVD.")
-            kind = "CD" if selection == "CD" else "DVD"
+            # ISO9660 describes logical sectors, not the original physical medium.
+            if selection == "Automatic":
+                kind = "DVD" if expected.size >= 1024**3 else "CD"
+                reason = f"automatic {kind} selection by size (1 GiB threshold)"
+            else:
+                kind = selection
+                reason = f"manual {kind} selection"
             tracks = (Track(1, "MODE1/2048", 0, ((1, 0),)),) if kind == "CD" else ()
-            return Disc(kind, f"Validated ISO9660 logical sectors; manual {kind} selection",
+            return Disc(kind, f"Validated ISO9660 logical sectors; {reason}",
                         ((path, expected),), tracks)
         if suffix not in {".cue", ".gdi"}:
             raise UnsafePath("Choose a CUE, GDI or ISO image")

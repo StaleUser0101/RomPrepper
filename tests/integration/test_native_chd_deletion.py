@@ -180,7 +180,7 @@ with patch.object(source_deletion, "_unlink_original", side_effect=lambda *args:
             for key, image in make_fixtures(root / "sources").items():
                 with self.subTest(layout=key):
                     token = Cancellation()
-                    media = {"iso_cd": "CD", "iso_dvd": "DVD"}.get(key, "Automatic")
+                    media = {"iso_dvd": "DVD"}.get(key, "Automatic")
                     other = image.with_name("untouched.bin")
                     other.write_bytes(b"unrelated")
                     plan = prepare_chd(ChdOptions(None, individual=image, media=media, delete_sources=True), token)

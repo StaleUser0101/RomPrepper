@@ -219,9 +219,19 @@ class ChdTests(unittest.TestCase):
         gdi.write_text(gdi.read_text().replace(' 0\n', ' 1\n'))
         self.assertIn("zero file offsets", self.plan(individual=gdi).candidates[0].issue)
 
-    def test_iso_requires_manual_type_and_checks_readback(self):
+    def test_iso_automatic_boundary_and_overrides(self):
         iso = fixture_iso(self.source / "Disc.iso")
-        self.assertIn("Select CD or DVD", self.plan().candidates[0].issue)
+        for size, expected in ((1024**3 - 2048, "CD"), (1024**3, "DVD"), (1024**3 + 2048, "DVD")):
+            with iso.open("r+b") as stream:
+                stream.truncate(size)
+            for media in ("Automatic", "CD", "DVD"):
+                with self.subTest(size=size, media=media):
+                    item = self.plan(media=media).candidates[0]
+                    self.assertFalse(item.issue)
+                    self.assertEqual(item.disc.kind, expected if media == "Automatic" else media)
+
+    def test_iso_manual_dvd_checks_readback(self):
+        iso = fixture_iso(self.source / "Disc.iso")
         result = self.execute(self.plan(media="DVD"))
         self.assertEqual(result.state, State.COMPLETED, result.errors)
         self.assertIn("DVD logical SHA-256 matched", result.verification[0])

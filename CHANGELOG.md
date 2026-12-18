@@ -1,5 +1,10 @@
 # Changelog
 
+## 2.3.1
+
+- Convert to CHD now selects CD for standalone ISO9660 images below 1 GiB and DVD for larger images, including exactly 1 GiB. Preview shows the selection. Size is an estimate of the original medium. Choose CD or DVD manually to override it.
+- Restored the one-line install and upgrade command alongside the optional inspection steps.
+
 ## 2.3.0
 
 - The Arch package adds theme-aware launcher icons for Omarchy’s Arcade and Papercraft sets. The original full-color icon remains available.

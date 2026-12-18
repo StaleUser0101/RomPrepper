@@ -8,7 +8,21 @@ RomPrepper is a Linux desktop application for preparing local retro game librari
 
 ## Compatibility and installation
 
-RomPrepper 2.3.0 uses one installer on x86-64 Arch-family systems, Debian 13, Ubuntu 26.04, and Linux Mint 22.3. The installer resolves system dependencies through the distribution package manager. On Mint it creates a private PySide6 runtime and registers a per-user desktop launcher. [Installation guide](BUILD.md)
+Run this command as your desktop user to install or upgrade from the latest GitHub release. It executes the downloaded installer immediately.
+
+```bash
+curl -q --proto '=https' --proto-redir '=https' -fsSL https://github.com/StaleUser0101/RomPrepper/releases/latest/download/install.sh | bash
+```
+
+To inspect the installer first, use these commands instead.
+
+```bash
+curl -q --proto '=https' --proto-redir '=https' -fsSLO https://github.com/StaleUser0101/RomPrepper/releases/latest/download/install.sh
+less install.sh
+bash install.sh
+```
+
+RomPrepper 2.3.1 uses one installer on x86-64 Arch-family systems, Debian 13, Ubuntu 26.04, and Linux Mint 22.3. The installer resolves system dependencies through the distribution package manager. On Mint it creates a private PySide6 runtime and registers a per-user desktop launcher. [Installation guide](BUILD.md)
 
 On Omarchy, the Arch package follows theme changes with the Arcade and Papercraft icon sets. To override the launcher artwork, put `romprepper.svg` in `~/.config/omarchy/icons/arcade/` or `~/.config/omarchy/icons/papercraft/` and reapply the set. Select Original to use the full-color cartridge.
 
@@ -30,7 +44,7 @@ Standard CUE flags and disc metadata are accepted. Descriptive metadata may be o
 
 1. In **Settings → Dependencies**, recheck chdman or select an existing trusted executable and save. On Arch and Omarchy, [Arch’s mame-tools package](https://archlinux.org/packages/extra/x86_64/mame-tools/) supplies chdman. A missing tool leaves discovery and the other workspaces available.
 2. Open **Convert to CHD** and select a source folder or an individual image. The individual image takes precedence. The selected source system folder bounds image and track references and is the default output root. Choose **Custom folder** to use a different root. Single-disc CHDs go directly into the output root. Multi-disc CHDs go into named game folders with numbered filenames.
-3. Use **Automatic** for validated CUE and GDI CD layouts. A structurally valid ISO9660 image still requires explicit **CD** or **DVD** because its volume descriptors do not identify the physical medium. Preview, review the paths and storage reserve, then select ready rows and choose **Convert Files**.
+3. Use **Automatic** for validated CUE and GDI CD layouts. For standalone ISO9660 images, **Automatic** estimates the medium by size. Preview shows **CD** below 1 GiB and **DVD** at or above 1 GiB. Choose either type manually to override the estimate. Preview, review the paths and storage reserve, then select ready rows and choose **Convert Files**.
 4. Review the result popup. Destination replacement is off by default and requires exact confirmation. Originals stay in place by default. Enable **Permanently delete source files after successful processing** before previewing if you want to request permanent deletion.
 
 CHD conversion accepts UTF-8 CUE with BINARY inputs and MODE1/2048, MODE1/2352, MODE2/2352, or AUDIO tracks, including supported indexes and gaps, plus ordered GDI layouts with zero file offsets and supported audio and data sectors. Track references must be readable and contained in the source scope. Preview shows classification, planned paths and conflicts. Explicit numeric Disc, Disk or CD identifiers in filenames or folders define the set. The game title retains its region, revision and edition. Referenced tracks do not count as discs. Duplicate numbers, gaps, contradictory markers and otherwise unresolved sets are flagged.

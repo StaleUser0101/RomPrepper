@@ -181,7 +181,7 @@ class NativeChdTests(unittest.TestCase):
                 with self.subTest(case=case):
                     token = Cancellation()
                     original = {p: p.read_bytes() for p in path.parent.iterdir()}
-                    media = {"iso_cd": "CD", "iso_dvd": "DVD"}.get(case, "Automatic")
+                    media = {"iso_dvd": "DVD"}.get(case, "Automatic")
                     plan = prepare_chd(ChdOptions(path.parent, individual=path, media=media,
                                                   executable=executable), token)
                     expected = path.with_suffix(".chd")

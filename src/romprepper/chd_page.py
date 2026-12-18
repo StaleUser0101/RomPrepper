@@ -74,8 +74,6 @@ class DiscPreviewModel(QAbstractTableModel):
                 status = "Protected"
             elif "conflict" in issue:
                 status = "Conflict"
-            elif "select cd or dvd" in issue:
-                status = "Choose type"
             elif "chdman" in issue or issue.startswith("bchunk:"):
                 status = "Dependency"
             elif issue:
