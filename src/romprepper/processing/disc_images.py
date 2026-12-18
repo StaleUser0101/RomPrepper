@@ -290,13 +290,9 @@ def read_disc(root, path, expected, selection):
     with regular_reader(path, expected) as (stream, _):
         if suffix == ".iso":
             _iso(stream, expected.size)
-            # ISO9660 describes logical sectors, not the original physical medium.
-            if selection == "Automatic":
-                kind = "DVD" if expected.size >= 1024**3 else "CD"
-                reason = f"automatic {kind} selection by size (1 GiB threshold)"
-            else:
-                kind = selection
-                reason = f"manual {kind} selection"
+            # Match the original createcd default for standalone ISOs of any size.
+            kind = "CD" if selection == "Automatic" else selection
+            reason = "automatic CD (createcd)" if selection == "Automatic" else f"manual {kind} selection"
             tracks = (Track(1, "MODE1/2048", 0, ((1, 0),)),) if kind == "CD" else ()
             return Disc(kind, f"Validated ISO9660 logical sectors; {reason}",
                         ((path, expected),), tracks)

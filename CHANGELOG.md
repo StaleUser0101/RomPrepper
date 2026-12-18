@@ -2,7 +2,7 @@
 
 ## 2.3.1
 
-- Convert to CHD now selects CD for standalone ISO9660 images below 1 GiB and DVD for larger images, including exactly 1 GiB. Preview shows the selection. Size is an estimate of the original medium. Choose CD or DVD manually to override it.
+- Convert to CHD restores the original Automatic behavior for standalone ISO9660 images of any size. Preview shows CD and conversion uses `chdman createcd`. Manual CD and DVD choices remain available.
 - Restored the one-line install and upgrade command alongside the optional inspection steps.
 
 ## 2.3.0

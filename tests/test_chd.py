@@ -219,16 +219,16 @@ class ChdTests(unittest.TestCase):
         gdi.write_text(gdi.read_text().replace(' 0\n', ' 1\n'))
         self.assertIn("zero file offsets", self.plan(individual=gdi).candidates[0].issue)
 
-    def test_iso_automatic_boundary_and_overrides(self):
+    def test_iso_automatic_cd_at_any_size_and_overrides(self):
         iso = fixture_iso(self.source / "Disc.iso")
-        for size, expected in ((1024**3 - 2048, "CD"), (1024**3, "DVD"), (1024**3 + 2048, "DVD")):
+        for size in (1024**3 - 2048, 1024**3 + 2048):
             with iso.open("r+b") as stream:
                 stream.truncate(size)
             for media in ("Automatic", "CD", "DVD"):
                 with self.subTest(size=size, media=media):
                     item = self.plan(media=media).candidates[0]
                     self.assertFalse(item.issue)
-                    self.assertEqual(item.disc.kind, expected if media == "Automatic" else media)
+                    self.assertEqual(item.disc.kind, "CD" if media == "Automatic" else media)
 
     def test_iso_manual_dvd_checks_readback(self):
         iso = fixture_iso(self.source / "Disc.iso")
