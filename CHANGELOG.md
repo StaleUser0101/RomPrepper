@@ -1,5 +1,9 @@
 # Changelog
 
+## 2.3.2
+
+- Extract Files now lets large ZIP and 7z archives finish without fixed CPU, elapsed time, memory or expansion limits. Errors identify interrupted workers, oversized metadata and decoder failures.
+
 ## 2.3.1
 
 - Convert to CHD restores the original Automatic behavior for standalone ISO9660 images of any size. Preview shows CD and conversion uses `chdman createcd`. Manual CD and DVD choices remain available.

@@ -395,13 +395,32 @@ class ExtractFilesTests(unittest.TestCase):
         self.assertFalse((self.target / "two.rom").exists())
         self.assertTrue(archive.exists())
 
-    def test_resource_limits_and_staged_hash_mismatch(self):
+    def test_large_archive_metadata(self):
+        from contextlib import nullcontext
+        from romprepper.processing import archive_worker
+
+        archive = self.zip(("game.rom", b""))
+        entries = [("game.rom", 17 * 1024**3, False, None)]
+        with patch.object(archive_worker, "_zip", return_value=nullcontext(entries)):
+            self.assertEqual(archive_worker.read_archive(archive), [["game.rom", 17 * 1024**3, False]])
+
+    def test_worker_failure_diagnostics_and_no_deadline(self):
+        from romprepper.processing.processes import ProcessResult
+
+        for response, message in (
+            (ProcessResult(-9, "", "", False), "signal 9"),
+            (ProcessResult(1, "", "", False), "read permissions"),
+            (ProcessResult(0, "", "", True), "metadata exceeds"),
+        ):
+            with patch.object(engine, "run_process", return_value=response) as run:
+                with self.assertRaisesRegex(UnsafePath, message):
+                    engine._archive(self.source / "game.7z", self.token)
+                self.assertIsNone(run.call_args.kwargs.get("timeout"))
+
+    def test_member_limit_and_staged_hash_mismatch(self):
         from romprepper.processing import archive_worker
 
         archive = self.zip(("one.rom", b"large enough"), ("two.rom", b"more data"))
-        with patch.object(archive_worker, "MAX_EXPANSION", 8):
-            with self.assertRaisesRegex(ValueError, "expansion"):
-                archive_worker.read_archive(archive)
         with patch.object(archive_worker, "MAX_MEMBERS", 1):
             with self.assertRaisesRegex(ValueError, "count"):
                 archive_worker.read_archive(archive)

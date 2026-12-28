@@ -4,6 +4,7 @@ import errno
 import json
 import os
 import re
+import signal
 import tempfile
 from collections import Counter
 from contextlib import contextmanager
@@ -125,16 +126,27 @@ class ExtractResult(Result):
     deleted_source_bytes: int = 0
 
 
+def _check_reader(response, operation):
+    if response.returncode < 0:
+        reason = signal.strsignal(-response.returncode)
+        raise UnsafePath(f"{operation} stopped by signal {-response.returncode} ({reason}). "
+                         "Check available memory and system logs.")
+    if response.returncode:
+        detail = response.stderr.strip()[:600] or "Check archive integrity and read permissions."
+        raise UnsafePath(f"{operation} failed (exit {response.returncode}): {detail}")
+
+
 def _archive(source, cancellation, stage=None):
     arguments = archive_worker_command(str(source))
     if stage is not None:
         arguments.append(str(stage))
     # The worker inherits the pinned staging directory as /proc/self/fd/<fd>.
     descriptors = () if stage is None else (int(stage.name),)
-    response = run_process(arguments, cancellation, timeout=125, output_limit=8 * 1024**2,
+    response = run_process(arguments, cancellation, output_limit=8 * 1024**2,
                            check=False, pass_fds=descriptors)
-    if response.returncode or response.truncated:
-        raise UnsafePath(response.stderr.strip()[:600] or "Archive reader refused the format or resource limit")
+    _check_reader(response, "Archive extraction" if stage else "Archive inspection")
+    if response.truncated:
+        raise UnsafePath("Archive metadata exceeds 8 MiB. Split the archive and retry.")
     try:
         return json.loads(response.stdout)
     except ValueError as error:
@@ -525,8 +537,8 @@ def execute_extract(plan, indices, cancellation, report, *, authorization=None, 
                         _validate_destination_size(filesystem, output.entry.estimated_bytes)
                 if plan.sevenzip and item.original is not None:
                     progress(f"Checking archive before source removal: {item.source.name}")
-                    run_process(archive_worker_command("--test-tool", plan.sevenzip, str(item.source)),
-                                cancellation, timeout=125)
+                    command = archive_worker_command("--test-tool", plan.sevenzip, str(item.source))
+                    _check_reader(run_process(command, cancellation, check=False), "7-Zip integrity check")
                     _recheck_source(item)
                 progress(f"Validating and staging {item.source.name}")
                 anchor, identity = temporary, None
